@@ -1,0 +1,28 @@
+[package]
+name = "kryvon-instrument"
+version = "1.1.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "Instruments for kryvon for working with `Export`, `Import`"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-types.workspace = true
+kryvon-chain.workspace = true
+kryvon-store.workspace = true
+kryvon-shared.workspace = true
+kryvon-channel.workspace = true
+kryvon-jsonrpc-types.workspace = true
+kryvon-verification-traits.workspace = true
+serde_json.workspace = true
+indicatif = { workspace = true, optional = true }
+rayon.workspace = true
+itertools.workspace = true
+kryvon-app-config.workspace = true
+
+
+[features]
+progress_bar = ["indicatif"]

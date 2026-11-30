@@ -1,0 +1,33 @@
+[package]
+name = "kryvon-migrate"
+version = "1.1.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON migrate"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+kryvon-migration-template.workspace = true
+kryvon-db.workspace = true
+kryvon-error.workspace = true
+kryvon-db-schema.workspace = true
+kryvon-db-migration.workspace = true
+kryvon-app-config.workspace = true
+kryvon-types.workspace = true
+kryvon-store.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-hash.workspace = true
+tempfile.workspace = true
+num_cpus.workspace = true
+
+[dev-dependencies]
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }
+
+[features]
+portable = ["kryvon-db/portable", "kryvon-db-migration/portable"]
+march-native = ["kryvon-db/march-native", "kryvon-db-migration/march-native"]

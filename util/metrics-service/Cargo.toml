@@ -1,0 +1,23 @@
+[package]
+name = "kryvon-metrics-service"
+version = "1.1.1"
+license = "MIT"
+authors = ["Nervos <dev@nervos.org>"]
+edition = "2024"
+description = "The service which handles the metrics data in KRYVON"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-metrics-config.workspace = true
+kryvon-metrics.workspace = true
+kryvon-logger.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-util.workspace = true
+prometheus.workspace = true
+hyper = { workspace = true, features = ["http1", "http2", "server"] }
+http-body-util.workspace = true
+hyper-util = { workspace = true, features = ["server-auto", "server-graceful"] }
+kryvon-stop-handler.workspace = true
+tokio = { workspace = true, features = ["sync", "macros", "net"] }

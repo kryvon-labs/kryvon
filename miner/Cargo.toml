@@ -1,0 +1,38 @@
+[package]
+name = "kryvon-miner"
+version = "1.2.0"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "Miner implementation for KRYVON block mining"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-logger.workspace = true
+kryvon-app-config.workspace = true
+kryvon-types.workspace = true
+kryvon-channel.workspace = true
+kryvon-hash.workspace = true
+kryvon-pow.workspace = true
+rand.workspace = true
+rand_distr.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+kryvon-jsonrpc-types.workspace = true
+hyper = { workspace = true, features = ["client", "http2", "http1", "server"] }
+hyper-util = { workspace = true, features = ["server-auto", "server-graceful", "client-legacy"] }
+http-body-util.workspace = true
+hyper-tls.workspace = true
+futures.workspace = true
+lru.workspace = true
+kryvon-stop-handler.workspace = true
+kryvon-async-runtime.workspace = true
+indicatif.workspace = true
+console.workspace = true
+eaglesong.workspace = true
+base64.workspace = true
+jsonrpc-core.workspace = true
+subtle.workspace = true
+tokio = { workspace = true, features = ["sync"] }

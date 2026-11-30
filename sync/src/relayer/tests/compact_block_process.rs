@@ -1,0 +1,1028 @@
+use crate::relayer::compact_block_process::CompactBlockProcess;
+use crate::relayer::tests::helper::{
+    MockProtocolContext, build_chain, gen_block, new_header_builder,
+};
+use crate::{Status, StatusCode};
+use kryvon_chain::ChainServiceScope;
+use kryvon_network::{PeerIndex, SupportProtocols};
+use kryvon_shared::ChainServicesBuilder;
+use kryvon_shared::block_status::BlockStatus;
+use kryvon_store::ChainStore;
+use kryvon_systemtime::unix_time_as_millis;
+use kryvon_tx_pool::{PlugTarget, TxEntry};
+use kryvon_types::core::{BlockView, HeaderView};
+use kryvon_types::prelude::*;
+use kryvon_types::{
+    bytes::Bytes,
+    core::{BlockBuilder, Capacity, EpochNumberWithFraction, HeaderBuilder, TransactionBuilder},
+    packed::{self, CellInput, CellOutputBuilder, CompactBlock, OutPoint, ProposalShortId},
+};
+use kryvon_verification_traits::Switch;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+fn new_non_tail_header_map_parent(relayer: &crate::relayer::Relayer) -> HeaderView {
+    let shared = relayer.shared.shared();
+    let tip_number = relayer.shared.active_chain().tip_header().number();
+
+    for number in (0..=tip_number).rev() {
+        let stored_parent = shared
+            .store()
+            .get_block_hash(number)
+            .and_then(|block_hash| shared.store().get_block_header(&block_hash))
+            .unwrap();
+        let header = new_header_builder(shared, &stored_parent).build();
+        let epoch = header.epoch();
+        let epoch_ext_exists = shared
+            .store()
+            .get_epoch_index(epoch.number())
+            .and_then(|index| shared.store().get_epoch_ext(&index))
+            .is_some();
+
+        if epoch_ext_exists && epoch.index() + 1 < epoch.length() {
+            return header;
+        }
+    }
+
+    panic!("failed to build a header-map parent with derivable next epoch");
+}
+
+fn new_tail_header_map_parent(relayer: &crate::relayer::Relayer) -> HeaderView {
+    let shared = relayer.shared.shared();
+    let tip_number = relayer.shared.active_chain().tip_header().number();
+
+    for number in (0..=tip_number).rev() {
+        let stored_parent = shared
+            .store()
+            .get_block_hash(number)
+            .and_then(|block_hash| shared.store().get_block_header(&block_hash))
+            .unwrap();
+        let header = new_header_builder(shared, &stored_parent).build();
+        let epoch = header.epoch();
+
+        if epoch.index() + 1 == epoch.length() {
+            return header;
+        }
+    }
+
+    panic!("failed to build a header-map parent at epoch boundary");
+}
+
+fn child_epoch_after(parent_epoch: EpochNumberWithFraction) -> EpochNumberWithFraction {
+    assert!(parent_epoch.index() + 1 < parent_epoch.length());
+    EpochNumberWithFraction::new(
+        parent_epoch.number(),
+        parent_epoch.index() + 1,
+        parent_epoch.length(),
+    )
+}
+
+#[test]
+fn test_in_block_status_map() {
+    let (_chain, relayer, _) = build_chain(5);
+    let header = {
+        let shared = relayer.shared.shared();
+        let parent = shared
+            .store()
+            .get_block_hash(4)
+            .and_then(|block_hash| shared.store().get_block(&block_hash))
+            .unwrap();
+        new_header_builder(relayer.shared.shared(), &parent.header()).build()
+    };
+    let block = BlockBuilder::default()
+        .transaction(TransactionBuilder::default().build())
+        .header(header)
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 1.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    // BLOCK_INVALID in block_status_map
+    {
+        relayer
+            .shared
+            .shared()
+            .insert_block_status(block.header().hash(), BlockStatus::BLOCK_INVALID);
+    }
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::BlockIsInvalid.into(),
+    );
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    // BLOCK_STORED in block_status_map
+    {
+        relayer
+            .shared
+            .shared()
+            .insert_block_status(block.header().hash(), BlockStatus::BLOCK_STORED);
+    }
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockAlreadyStored.into(),
+    );
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    // BLOCK_RECEIVED in block_status_map
+    {
+        relayer
+            .shared
+            .shared()
+            .insert_block_status(block.header().hash(), BlockStatus::BLOCK_RECEIVED);
+    }
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        Status::ignored()
+    );
+}
+
+// send_getheaders_to_peer when UnknownParent
+#[test]
+fn test_unknow_parent() {
+    let (_chain, relayer, _) = build_chain(5);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    // UnknownParent
+    let block = BlockBuilder::default()
+        .header(
+            HeaderBuilder::default()
+                .number(5)
+                .epoch(EpochNumberWithFraction::new(1, 5, 1000))
+                .timestamp(unix_time_as_millis())
+                .build(),
+        )
+        .transaction(TransactionBuilder::default().build())
+        .build();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 1.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockRequiresParent.into()
+    );
+
+    let active_chain = relayer.shared.active_chain();
+    let header = active_chain.tip_header();
+    let locator_hash = active_chain.get_locator((&header).into());
+
+    let content = packed::GetHeaders::new_builder()
+        .block_locator_hashes(locator_hash)
+        .hash_stop(packed::Byte32::zero())
+        .build();
+    let message = packed::SyncMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // send_getheaders_to_peer
+    assert!(nc.has_sent(SupportProtocols::Sync.protocol_id(), peer_index, data));
+}
+
+#[test]
+fn test_accept_not_a_better_block() {
+    let (_chain, relayer, _) = build_chain(5);
+    let tip_header = {
+        let active_chain = relayer.shared.active_chain();
+        active_chain.tip_header()
+    };
+    let second_to_last_header: HeaderView = {
+        let tip_header: HeaderView = relayer.shared().store().get_tip_header().unwrap();
+
+        relayer
+            .shared()
+            .store()
+            .get_block_header(&tip_header.data().raw().parent_hash())
+            .unwrap()
+    };
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let uncle_block: BlockView = gen_block(
+        &second_to_last_header,
+        relayer.shared().shared(),
+        0,
+        1,
+        None,
+    );
+    //uncle_block's block_hash must not equal to tip's block_hash
+    assert_ne!(uncle_block.header().hash(), tip_header.hash());
+    // uncle_block's difficulty is equal to tip's difficulty but it is not a better block
+    assert_eq!(uncle_block.difficulty(), tip_header.difficulty());
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block =
+        CompactBlock::build_from_block(&uncle_block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 1.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+    assert_eq!(rt.block_on(compact_block_process.execute()), Status::ok());
+
+    // wait chain_service processed the compact block, check block hash in snapshot
+    {
+        let now = std::time::Instant::now();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if now.elapsed().as_secs() > 5 {
+                panic!("wait chain_service processed the compact block timeout");
+            }
+            let snapshot = relayer.shared.shared().snapshot();
+            if snapshot.get_block(&uncle_block.header().hash()).is_some() {
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn test_header_invalid() {
+    let (_chain, relayer, _) = build_chain(5);
+    let parent = {
+        let active_chain = relayer.shared.active_chain();
+        active_chain.tip_header()
+    };
+
+    // Better block but block number is invalid
+    let header = new_header_builder(relayer.shared.shared(), &parent)
+        .number(4)
+        .build();
+
+    let block = BlockBuilder::default()
+        .header(header)
+        .transaction(TransactionBuilder::default().build())
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 1.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockHasInvalidHeader.into(),
+    );
+    // Assert block_status_map update
+    assert_eq!(
+        relayer
+            .shared()
+            .active_chain()
+            .get_block_status(&block.header().hash()),
+        BlockStatus::BLOCK_INVALID
+    );
+}
+
+#[test]
+fn test_send_missing_indexes() {
+    let (_chain, relayer, _) = build_chain(5);
+    let parent = {
+        let active_chain = relayer.shared.active_chain();
+        active_chain.tip_header()
+    };
+
+    let header = new_header_builder(relayer.shared.shared(), &parent).build();
+
+    let proposal_id = ProposalShortId::new([1u8; 10]);
+
+    let uncle = BlockBuilder::default().build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    // Better block including one missing transaction
+    let block = BlockBuilder::default()
+        .header(header)
+        .transaction(TransactionBuilder::default().build())
+        .transaction(
+            TransactionBuilder::default()
+                .output(
+                    CellOutputBuilder::default()
+                        .capacity(Capacity::bytes(1).unwrap())
+                        .build(),
+                )
+                .output_data(Bytes::new())
+                .build(),
+        )
+        .uncle(uncle.as_uncle())
+        .proposal(proposal_id.clone())
+        .build();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 100.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert!(
+        !relayer
+            .shared
+            .state()
+            .contains_inflight_proposal(&proposal_id)
+    );
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockRequiresFreshTransactions.into()
+    );
+
+    let content = packed::GetBlockTransactions::new_builder()
+        .block_hash(block.header().hash())
+        .indexes([1u32])
+        .uncle_indexes([0u32])
+        .build();
+    let message = packed::RelayMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // send missing indexes messages
+    assert!(nc.has_sent(SupportProtocols::RelayV3.protocol_id(), peer_index, data));
+
+    // insert inflight proposal
+    assert!(
+        relayer
+            .shared
+            .state()
+            .contains_inflight_proposal(&proposal_id)
+    );
+
+    let content = packed::GetBlockProposal::new_builder()
+        .block_hash(block.header().hash())
+        .proposals(vec![proposal_id])
+        .build();
+    let message = packed::RelayMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // send proposal request
+    assert!(nc.has_sent(SupportProtocols::RelayV3.protocol_id(), peer_index, data));
+}
+
+#[test]
+fn test_compact_block_accepts_parent_from_header_map() {
+    let (_chain, relayer, _) = build_chain(20);
+    let header_map_parent = new_non_tail_header_map_parent(&relayer);
+    let child_epoch = child_epoch_after(header_map_parent.epoch());
+    let child_header = HeaderBuilder::default()
+        .parent_hash(header_map_parent.hash())
+        .number(header_map_parent.number() + 1)
+        .timestamp(header_map_parent.timestamp() + 1)
+        .epoch(child_epoch)
+        .compact_target(header_map_parent.compact_target())
+        .build();
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let peer_index: PeerIndex = 100.into();
+    relayer
+        .shared()
+        .insert_valid_header(peer_index, &header_map_parent);
+    assert!(
+        relayer
+            .shared()
+            .store()
+            .get_block_header(&header_map_parent.hash())
+            .is_none()
+    );
+
+    let block = BlockBuilder::default()
+        .header(child_header)
+        .transaction(TransactionBuilder::default().build())
+        .transaction(
+            TransactionBuilder::default()
+                .output(
+                    CellOutputBuilder::default()
+                        .capacity(Capacity::bytes(1).unwrap())
+                        .build(),
+                )
+                .output_data(Bytes::new())
+                .build(),
+        )
+        .build();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockRequiresFreshTransactions.into()
+    );
+}
+
+#[test]
+fn test_invalid_compact_target_with_parent_from_header_map_does_not_enter_pending() {
+    let (_chain, relayer, _) = build_chain(20);
+    let header_map_parent = new_non_tail_header_map_parent(&relayer);
+    let child_epoch = child_epoch_after(header_map_parent.epoch());
+    let invalid_compact_target = header_map_parent.compact_target().saturating_add(1);
+    assert_ne!(invalid_compact_target, header_map_parent.compact_target());
+    let child_header = HeaderBuilder::default()
+        .parent_hash(header_map_parent.hash())
+        .number(header_map_parent.number() + 1)
+        .timestamp(header_map_parent.timestamp() + 1)
+        .epoch(child_epoch)
+        .compact_target(invalid_compact_target)
+        .build();
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let peer_index: PeerIndex = 100.into();
+    relayer
+        .shared()
+        .insert_valid_header(peer_index, &header_map_parent);
+    assert!(
+        relayer
+            .shared()
+            .store()
+            .get_block_header(&header_map_parent.hash())
+            .is_none()
+    );
+
+    let block = BlockBuilder::default()
+        .header(child_header)
+        .transaction(TransactionBuilder::default().build())
+        .transaction(
+            TransactionBuilder::default()
+                .output(
+                    CellOutputBuilder::default()
+                        .capacity(Capacity::bytes(1).unwrap())
+                        .build(),
+                )
+                .output_data(Bytes::new())
+                .build(),
+        )
+        .build();
+    let block_hash = block.header().hash();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockHasInvalidHeader.into()
+    );
+    assert_eq!(
+        relayer
+            .shared()
+            .active_chain()
+            .get_block_status(&block_hash),
+        BlockStatus::BLOCK_INVALID
+    );
+
+    let pending_compact_blocks = rt.block_on(relayer.shared.state().pending_compact_blocks());
+    assert!(pending_compact_blocks.get(&block_hash).is_none());
+
+    let content = packed::GetBlockTransactions::new_builder()
+        .block_hash(block_hash)
+        .indexes([1u32])
+        .uncle_indexes(Vec::<u32>::new())
+        .build();
+    let message = packed::RelayMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!nc.has_sent(SupportProtocols::RelayV3.protocol_id(), peer_index, data));
+}
+
+#[test]
+fn test_compact_block_with_unresolved_header_map_parent_epoch_is_temporary() {
+    let (_chain, relayer, _) = build_chain(20);
+    let header_map_parent = new_tail_header_map_parent(&relayer);
+    let parent_epoch = header_map_parent.epoch();
+    let child_header = HeaderBuilder::default()
+        .parent_hash(header_map_parent.hash())
+        .number(header_map_parent.number() + 1)
+        .timestamp(header_map_parent.timestamp() + 1)
+        .epoch(EpochNumberWithFraction::new(
+            parent_epoch.number() + 1,
+            0,
+            parent_epoch.length(),
+        ))
+        .compact_target(header_map_parent.compact_target())
+        .build();
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let peer_index: PeerIndex = 100.into();
+    relayer
+        .shared()
+        .insert_valid_header(peer_index, &header_map_parent);
+    assert!(
+        relayer
+            .shared()
+            .store()
+            .get_block_header(&header_map_parent.hash())
+            .is_none()
+    );
+
+    let block = BlockBuilder::default()
+        .header(child_header)
+        .transaction(TransactionBuilder::default().build())
+        .transaction(
+            TransactionBuilder::default()
+                .output(
+                    CellOutputBuilder::default()
+                        .capacity(Capacity::bytes(1).unwrap())
+                        .build(),
+                )
+                .output_data(Bytes::new())
+                .build(),
+        )
+        .build();
+    let block_hash = block.header().hash();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockRequiresParent.into()
+    );
+    assert_eq!(
+        relayer
+            .shared()
+            .active_chain()
+            .get_block_status(&block_hash),
+        BlockStatus::UNKNOWN
+    );
+
+    let pending_compact_blocks = rt.block_on(relayer.shared.state().pending_compact_blocks());
+    assert!(pending_compact_blocks.get(&block_hash).is_none());
+
+    let content = packed::GetBlockTransactions::new_builder()
+        .block_hash(block_hash)
+        .indexes([1u32])
+        .uncle_indexes(Vec::<u32>::new())
+        .build();
+    let message = packed::RelayMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!nc.has_sent(SupportProtocols::RelayV3.protocol_id(), peer_index, data));
+}
+
+#[test]
+fn test_invalid_difficulty_compact_block_does_not_enter_pending() {
+    let (_chain, relayer, _) = build_chain(5);
+    let parent = {
+        let active_chain = relayer.shared.active_chain();
+        active_chain.tip_header()
+    };
+
+    let invalid_difficulty_block = gen_block(&parent, relayer.shared().shared(), 1, 1, None);
+    let header = invalid_difficulty_block.header();
+    let block = BlockBuilder::default()
+        .header(header)
+        .transaction(TransactionBuilder::default().build())
+        .transaction(
+            TransactionBuilder::default()
+                .output(
+                    CellOutputBuilder::default()
+                        .capacity(Capacity::bytes(1).unwrap())
+                        .build(),
+                )
+                .output_data(Bytes::new())
+                .build(),
+        )
+        .build();
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 100.into();
+    let block_hash = block.header().hash();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockHasInvalidHeader.into()
+    );
+
+    assert_eq!(
+        relayer
+            .shared()
+            .active_chain()
+            .get_block_status(&block_hash),
+        BlockStatus::BLOCK_INVALID
+    );
+    let pending_compact_blocks = rt.block_on(relayer.shared.state().pending_compact_blocks());
+    assert!(pending_compact_blocks.get(&block_hash).is_none());
+
+    let content = packed::GetBlockTransactions::new_builder()
+        .block_hash(block_hash)
+        .indexes([1u32])
+        .uncle_indexes(Vec::<u32>::new())
+        .build();
+    let message = packed::RelayMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!nc.has_sent(SupportProtocols::RelayV3.protocol_id(), peer_index, data));
+}
+
+#[test]
+fn test_accept_block() {
+    let _log_guard =
+        kryvon_logger_service::init_for_test("info,kryvon-chain=debug").expect("init log");
+
+    let (_chain, relayer, _) = build_chain(5);
+    let parent = {
+        let active_chain = relayer.shared.active_chain();
+        active_chain.tip_header()
+    };
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let uncle = gen_block(&parent, relayer.shared().shared(), 0, 1, None);
+
+    let block = gen_block(
+        &parent,
+        relayer.shared().shared(),
+        0,
+        1,
+        Some(uncle.as_uncle()),
+    );
+
+    let mock_block_1 = BlockBuilder::default()
+        .number(4)
+        .epoch(EpochNumberWithFraction::new(1, 4, 1000))
+        .build();
+    let mock_compact_block_1 = CompactBlock::build_from_block(&mock_block_1, &Default::default());
+
+    let mock_block_2 = block.as_advanced_builder().number(7).build();
+    let mock_compact_block_2 = CompactBlock::build_from_block(&mock_block_2, &Default::default());
+    {
+        let mut pending_compact_blocks =
+            rt.block_on(relayer.shared.state().pending_compact_blocks());
+        pending_compact_blocks.insert(
+            mock_block_1.header().hash(),
+            (
+                mock_compact_block_1,
+                HashMap::from_iter(vec![(1.into(), (vec![1], vec![0]))]),
+                kryvon_systemtime::unix_time_as_millis(),
+            ),
+        );
+
+        pending_compact_blocks.insert(
+            mock_block_2.header().hash(),
+            (
+                mock_compact_block_2,
+                HashMap::from_iter(vec![(1.into(), (vec![1], vec![0]))]),
+                kryvon_systemtime::unix_time_as_millis(),
+            ),
+        );
+    }
+
+    {
+        let proposal_table = kryvon_proposal_table::ProposalTable::new(
+            relayer.shared().shared().consensus().tx_proposal_window(),
+        );
+        let chain_service_builder = ChainServicesBuilder {
+            shared: relayer.shared().shared().to_owned(),
+            proposal_table,
+        };
+
+        let chain = ChainServiceScope::new(chain_service_builder);
+
+        chain
+            .chain_controller()
+            .blocking_process_block_with_switch(Arc::new(uncle), Switch::DISABLE_EXTENSION)
+            .unwrap();
+    }
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 100.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+    assert_eq!(rt.block_on(compact_block_process.execute()), Status::ok());
+
+    let pending_compact_blocks = rt.block_on(relayer.shared.state().pending_compact_blocks());
+    assert!(
+        pending_compact_blocks
+            .get(&mock_block_1.header().hash())
+            .is_none()
+    );
+    assert!(
+        pending_compact_blocks
+            .get(&mock_block_2.header().hash())
+            .is_some()
+    );
+}
+
+#[test]
+fn test_ignore_a_too_old_block() {
+    let (_chain, relayer, _) = build_chain(1804);
+
+    let snapshot = relayer.shared.shared().snapshot();
+    let parent = snapshot.tip_header();
+    let parent = snapshot.get_ancestor(&parent.hash(), 2).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let too_old_block = new_header_builder(relayer.shared.shared(), &parent).build();
+
+    let block = BlockBuilder::default()
+        .header(too_old_block)
+        .transaction(TransactionBuilder::default().build())
+        .build();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 1.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockIsStaled.into(),
+    );
+}
+
+#[test]
+fn test_invalid_transaction_root() {
+    let (_chain, relayer, _) = build_chain(5);
+    let parent = {
+        let active_chain = relayer.shared.active_chain();
+        active_chain.tip_header()
+    };
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let header = new_header_builder(relayer.shared.shared(), &parent).build();
+
+    let block = BlockBuilder::default()
+        .header(header)
+        .transaction(TransactionBuilder::default().build())
+        .build_unchecked();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 100.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockHasUnmatchedTransactionRootWithReconstructedBlock.into(),
+    );
+}
+
+#[test]
+fn test_collision() {
+    let (_chain, relayer, _) = build_chain(5);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let last_block = relayer
+        .shared
+        .store()
+        .get_block(&relayer.shared.active_chain().tip_hash())
+        .unwrap();
+    let last_cellbase = last_block.transactions().first().cloned().unwrap();
+
+    let missing_tx = TransactionBuilder::default()
+        .output(
+            CellOutputBuilder::default()
+                .capacity(Capacity::bytes(1000).unwrap())
+                .build(),
+        )
+        .input(CellInput::new(OutPoint::new(last_cellbase.hash(), 0), 0))
+        .output_data(Bytes::new())
+        .build();
+
+    let fake_hash = missing_tx
+        .hash()
+        .as_builder()
+        .nth31(0u8)
+        .nth30(0u8)
+        .nth29(0u8)
+        .nth28(0u8)
+        .build();
+    // Fake tx with the same ProposalShortId but different hash with missing_tx
+    let fake_tx = missing_tx.clone().fake_hash(fake_hash);
+
+    assert_eq!(missing_tx.proposal_short_id(), fake_tx.proposal_short_id());
+    assert_ne!(missing_tx.hash(), fake_tx.hash());
+
+    let parent = {
+        let tx_pool = relayer.shared.shared().tx_pool_controller();
+        let entry = TxEntry::dummy_resolve(missing_tx, 0, Capacity::shannons(0), 0);
+        tx_pool
+            .plug_entry(vec![entry], PlugTarget::Pending)
+            .unwrap();
+        relayer.shared.active_chain().tip_header()
+    };
+
+    let proposal_id = ProposalShortId::new([1u8; 10]);
+
+    let header = new_header_builder(relayer.shared.shared(), &parent)
+        .proposals_hash({
+            let ids: packed::ProposalShortIdVec = vec![proposal_id.clone()].into();
+            ids.as_reader().calc_proposals_hash()
+        })
+        .build();
+
+    let block = BlockBuilder::default()
+        .header(header)
+        .transaction(TransactionBuilder::default().build())
+        .transaction(fake_tx)
+        .proposal(proposal_id.clone())
+        .build_unchecked();
+
+    let mut prefilled_transactions_indexes = HashSet::new();
+    prefilled_transactions_indexes.insert(0);
+    let compact_block = CompactBlock::build_from_block(&block, &prefilled_transactions_indexes);
+
+    let mock_protocol_context = MockProtocolContext::new(SupportProtocols::RelayV3);
+    let nc = Arc::new(mock_protocol_context);
+    let peer_index: PeerIndex = 100.into();
+
+    let compact_block_process = CompactBlockProcess::new(
+        compact_block.as_reader(),
+        &relayer,
+        Arc::<MockProtocolContext>::clone(&nc),
+        peer_index,
+    );
+
+    assert!(
+        !relayer
+            .shared
+            .state()
+            .contains_inflight_proposal(&proposal_id)
+    );
+    assert_eq!(
+        rt.block_on(compact_block_process.execute()),
+        StatusCode::CompactBlockMeetsShortIdsCollision.into(),
+    );
+
+    let content = packed::GetBlockTransactions::new_builder()
+        .block_hash(block.header().hash())
+        .indexes([1u32])
+        .build();
+    let message = packed::RelayMessage::new_builder().set(content).build();
+    let data = message.as_bytes();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // send missing indexes messages
+    assert!(nc.has_sent(SupportProtocols::RelayV3.protocol_id(), peer_index, data));
+}

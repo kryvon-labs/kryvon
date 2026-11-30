@@ -1,0 +1,71 @@
+[package]
+name = "kryvon-bin"
+version = "1.2.0"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON executable"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-crypto.workspace = true
+clap = { workspace = true, features = ["string", "wrap_help"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+serde_plain.workspace = true
+toml.workspace = true
+kryvon-app-config.workspace = true
+kryvon-logger.workspace = true
+kryvon-logger-service.workspace = true
+kryvon-metrics-service.workspace = true
+kryvon-util.workspace = true
+kryvon-types.workspace = true
+kryvon-channel.workspace = true
+kryvon-jsonrpc-types.workspace = true
+kryvon-chain.workspace = true
+kryvon-shared.workspace = true
+kryvon-store.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-miner.workspace = true
+kryvon-network.workspace = true
+kryvon-resource.workspace = true
+ctrlc = { workspace = true, features = ["termination"] }
+kryvon-instrument = { workspace = true, features = ["progress_bar"] }
+kryvon-build-info.workspace = true
+kryvon-memory-tracker.workspace = true
+kryvon-chain-iter.workspace = true
+kryvon-verification-traits.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-migrate.workspace = true
+kryvon-launcher.workspace = true
+kryvon-constant.workspace = true
+kryvon-logger-config.workspace = true
+base64.workspace = true
+tempfile.workspace = true
+rayon.workspace = true
+sentry = { workspace = true, optional = true }
+is-terminal.workspace = true
+fdlimit.workspace = true
+kryvon-stop-handler.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+time = { workspace = true }
+
+[target.'cfg(not(target_os="windows"))'.dependencies]
+daemonize-me = { version = "2" }
+nix = { version = "0.29.0", default-features = false, features = ["signal"] }
+colored = "2.0"
+
+[features]
+deadlock_detection = ["kryvon-util/deadlock_detection"]
+profiling = ["kryvon-memory-tracker/profiling", "kryvon-shared/stats"]
+with_sentry = [
+    "sentry",
+    "kryvon-launcher/with_sentry",
+    "kryvon-network/with_sentry",
+    "kryvon-app-config/with_sentry",
+    "kryvon-logger-service/with_sentry",
+]
+portable = ["kryvon-launcher/portable"]
+march-native = ["kryvon-launcher/march-native"]

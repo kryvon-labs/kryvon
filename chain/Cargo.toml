@@ -1,0 +1,55 @@
+[package]
+name = "kryvon-chain"
+version = "1.3.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON chain service"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-logger.workspace = true
+kryvon-metrics.workspace = true
+kryvon-types.workspace = true
+kryvon-shared.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-store.workspace = true
+kryvon-verification.workspace = true
+kryvon-verification-contextual.workspace = true
+kryvon-verification-traits.workspace = true
+kryvon-systemtime.workspace = true
+kryvon-stop-handler.workspace = true
+kryvon-proposal-table.workspace = true
+kryvon-error.workspace = true
+kryvon-app-config.workspace = true
+kryvon-channel.workspace = true
+kryvon-db.workspace = true
+kryvon-db-schema.workspace = true
+faux = { workspace = true, optional = true }
+kryvon-merkle-mountain-range.workspace = true
+is_sorted.workspace = true
+kryvon-constant.workspace = true
+kryvon-util.workspace = true
+crossbeam.workspace = true
+kryvon-network.workspace = true
+kryvon-tx-pool.workspace = true
+minstant.workspace = true
+dashmap.workspace = true
+
+[dev-dependencies]
+kryvon-test-chain-utils.workspace = true
+kryvon-reward-calculator.workspace = true
+kryvon-tx-pool = { workspace = true, features = ["internal"] }
+kryvon-jsonrpc-types.workspace = true
+kryvon-network.workspace = true
+tempfile.workspace = true
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }
+kryvon-logger-service.workspace = true
+
+[features]
+default = []
+mock = ["faux"]
+portable = ["kryvon-store/portable"]
+march-native = ["kryvon-store/march-native"]

@@ -1,0 +1,34 @@
+[package]
+name = "kryvon-rich-indexer"
+version = "1.1.4"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON's built-in rich-indexer, based on relational database."
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+anyhow.workspace = true
+kryvon-app-config.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-indexer-sync.workspace = true
+kryvon-jsonrpc-types.workspace = true
+kryvon-notify.workspace = true
+kryvon-types.workspace = true
+kryvon-metrics.workspace = true
+futures.workspace = true
+log.workspace = true
+sql-builder.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio-rustls", "any", "sqlite", "postgres"] }
+include_dir.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+rand.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }

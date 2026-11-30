@@ -1,0 +1,58 @@
+[package]
+name = "kryvon-shared"
+version = "1.1.3"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+license = "MIT"
+description = "Shared blockchain data and services"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-types.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-store.workspace = true
+kryvon-db.workspace = true
+kryvon-proposal-table.workspace = true
+arc-swap.workspace = true
+kryvon-error.workspace = true
+kryvon-snapshot.workspace = true
+kryvon-tx-pool.workspace = true
+kryvon-verification.workspace = true
+kryvon-notify.workspace = true
+kryvon-logger.workspace = true
+kryvon-db-schema.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-stop-handler.workspace = true
+kryvon-constant.workspace = true
+kryvon-systemtime.workspace = true
+kryvon-channel.workspace = true
+kryvon-app-config.workspace = true
+kryvon-migrate.workspace = true
+kryvon-fee-estimator.workspace = true
+kryvon-util.workspace = true
+kryvon-metrics.workspace = true
+bitflags.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tempfile.workspace = true
+sled.workspace = true
+dashmap.workspace = true
+
+[dev-dependencies]
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }
+
+[features]
+portable = [
+    "kryvon-db/portable",
+    "kryvon-store/portable",
+    "kryvon-tx-pool/portable",
+    "kryvon-migrate/portable",
+]
+march-native = [
+    "kryvon-db/march-native",
+    "kryvon-store/march-native",
+    "kryvon-tx-pool/march-native",
+    "kryvon-migrate/march-native",
+]
+stats = []

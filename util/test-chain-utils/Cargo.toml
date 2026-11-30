@@ -1,0 +1,27 @@
+[package]
+name = "kryvon-test-chain-utils"
+version = "1.1.1"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+license = "MIT"
+description = "Provide several functions used for testing"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-crypto.workspace = true
+kryvon-hash.workspace = true
+kryvon-types.workspace = true
+kryvon-db.workspace = true
+kryvon-store.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-traits.workspace = true
+kryvon-systemtime.workspace = true
+kryvon-resource.workspace = true
+kryvon-db-schema.workspace = true
+kryvon-util.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }

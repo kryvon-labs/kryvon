@@ -1,0 +1,34 @@
+[package]
+name = "kryvon-verification-contextual"
+version = "1.2.0"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON verification contextual"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-crypto.workspace = true
+kryvon-types.workspace = true
+kryvon-store.workspace = true
+kryvon-systemtime.workspace = true
+rayon.workspace = true
+kryvon-traits.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-logger.workspace = true
+kryvon-reward-calculator.workspace = true
+kryvon-error.workspace = true
+tokio = { workspace = true, features = ["sync", "rt-multi-thread"] }
+kryvon-async-runtime.workspace = true
+kryvon-verification-traits.workspace = true
+kryvon-verification.workspace = true
+kryvon-merkle-mountain-range.workspace = true
+
+[dev-dependencies]
+kryvon-chain.workspace = true
+kryvon-shared.workspace = true
+kryvon-test-chain-utils.workspace = true
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }
+rand.workspace = true

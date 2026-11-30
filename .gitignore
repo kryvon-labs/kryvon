@@ -1,0 +1,71 @@
+# Compiled files
+*.o
+*.so
+*.rlib
+*.dll
+
+# Executables
+*.exe
+
+# intermediate file directory
+target/
+target-cache/
+*/target/
+# target symlink in integration test folder
+test/target
+
+# Cargo lock in subs
+*/**/Cargo.lock
+
+# editor specific
+# vim stuff
+*.swp
+# emacs stuff
+*~
+# vscode
+.vscode
+# jetbrains ide stuff
+.idea
+*.iml
+# mac stuff
+.DS_Store
+# ctags
+tags
+# project env
+.env
+
+# vagrant file
+.vagrant
+
+# runtime folder
+/kryvon.toml
+/kryvon-miner.toml
+/default.db-options
+/data
+/specs
+/kryvon-dev
+/kryvon-testnet
+/kryvon-mainnet
+
+# tmp files
+*.pyc
+/test/integration.log
+/test/integration.failure
+cargo-publish.log
+*.bak
+
+# generated files
+cobertura.xml
+/rpc/json/rpc.expect.json
+/docs/kryvon_rpc_openrpc
+/docs/kryvon_rpc_webui
+
+# proptest
+**/proptest-regressions
+
+# generated coverage report files
+*.profraw
+lcov-unit-test.info
+lcov-integration-test.info
+
+AGENTS.md

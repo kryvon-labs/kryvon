@@ -1,0 +1,22 @@
+[package]
+name = "kryvon-script"
+version = "1.2.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "Native SQIsign payment authorization"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-traits.workspace = true
+kryvon-types.workspace = true
+kryvon-crypto.workspace = true
+serde = { workspace = true, features = ["derive"] }
+kryvon-error.workspace = true
+kryvon-chain-spec.workspace = true
+tokio = { workspace = true, features = ["sync", "macros", "rt-multi-thread"] }
+
+[dev-dependencies]
+kryvon-hash.workspace = true

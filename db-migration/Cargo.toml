@@ -1,0 +1,29 @@
+[package]
+name = "kryvon-db-migration"
+version = "1.1.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "Database migration framework"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+kryvon-db.workspace = true
+kryvon-logger.workspace = true
+kryvon-error.workspace = true
+kryvon-db-schema.workspace = true
+kryvon-channel.workspace = true
+kryvon-stop-handler.workspace = true
+indicatif.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+kryvon-app-config.workspace = true
+
+[features]
+portable = ["kryvon-db/portable"]
+march-native = ["kryvon-db/march-native"]

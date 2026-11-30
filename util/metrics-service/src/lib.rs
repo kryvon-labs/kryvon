@@ -1,0 +1,125 @@
+//! The service which handles the metrics data in KRYVON.
+
+use std::net::SocketAddr;
+
+use http_body_util::Full;
+use hyper::{
+    Error as HyperError, Method, Request, Response, body::Bytes, header::CONTENT_TYPE,
+    service::service_fn,
+};
+use hyper_util::{
+    rt::TokioExecutor,
+    server::{conn::auto, graceful::GracefulShutdown},
+};
+use prometheus::Encoder as _;
+use tokio::net::TcpListener;
+
+use kryvon_async_runtime::Handle;
+use kryvon_logger::info;
+use kryvon_metrics_config::{Config, Exporter, Target};
+use kryvon_stop_handler::{CancellationToken, new_tokio_exit_rx};
+use kryvon_util::strings;
+
+/// Ensures the metrics service can shutdown gracefully.
+#[must_use]
+pub enum Guard {
+    /// The metrics service is disabled.
+    Off,
+    /// The metrics service is enabled.
+    On,
+}
+
+/// Initializes the metrics service and lets it run in the background.
+///
+/// Returns [Guard](enum.Guard.html) if succeeded, or a `String` to describe the reason for the failure.
+pub fn init(config: Config, handle: Handle) -> Result<Guard, String> {
+    if config.exporter.is_empty() {
+        let _ignored = kryvon_metrics::METRICS_SERVICE_ENABLED.set(false);
+        return Ok(Guard::Off);
+    }
+
+    for (name, exporter) in config.exporter {
+        check_exporter_name(&name)?;
+        run_exporter(exporter, &handle)?;
+    }
+    // The .set() method's return value can indicate whether the value has set or not.
+    // Just ignore its return value
+    // I don't care this because KRYVON only initializes the kryvon-metrics-service once.
+    let _ignored = kryvon_metrics::METRICS_SERVICE_ENABLED.set(true);
+
+    Ok(Guard::On)
+}
+
+fn check_exporter_name(name: &str) -> Result<(), String> {
+    strings::check_if_identifier_is_valid(name)
+}
+
+fn run_exporter(exporter: Exporter, handle: &Handle) -> Result<(), String> {
+    let Exporter { target } = exporter;
+    match target {
+        Target::Prometheus { listen_address } => {
+            let addr = listen_address
+                .parse::<SocketAddr>()
+                .map_err(|err| format!("failed to parse listen_address because {err}"))?;
+            let make_svc = service_fn(start_prometheus_service);
+            kryvon_logger::info!("Start prometheus exporter at {}", addr);
+            handle.spawn(async move {
+                let listener = TcpListener::bind(&addr).await.unwrap();
+                let server = auto::Builder::new(TokioExecutor::new());
+                let graceful = GracefulShutdown::new();
+                let stop_rx: CancellationToken = new_tokio_exit_rx();
+                loop {
+                    tokio::select! {
+                        conn = listener.accept() => {
+                            let (stream, _) = match conn {
+                                Ok(conn) => conn,
+                                Err(e) => {
+                                    eprintln!("accept error: {}", e);
+                                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                                    continue;
+                                }
+                            };
+                            let stream = hyper_util::rt::TokioIo::new(Box::pin(stream));
+                            let conn = server.serve_connection_with_upgrades(stream, make_svc);
+
+                            let conn = graceful.watch(conn.into_owned());
+                            tokio::spawn(async move {
+                                if let Err(err) = conn.await {
+                                    info!("connection error: {}", err);
+                                }
+                            });
+                        },
+                        _ = stop_rx.cancelled() => {
+                            info!("Prometheus server received exit signal; exit now");
+                            break;
+                        }
+                    }
+                }
+                drop(listener);
+                graceful.shutdown().await;
+            });
+        }
+    }
+    Ok(())
+}
+
+async fn start_prometheus_service(
+    req: Request<hyper::body::Incoming>,
+) -> Result<Response<Full<Bytes>>, HyperError> {
+    Ok(match (req.method(), req.uri().path()) {
+        (&Method::GET, "/") => {
+            let mut buffer = vec![];
+            let encoder = prometheus::TextEncoder::new();
+            let metric_families = kryvon_metrics::gather();
+            encoder.encode(&metric_families, &mut buffer).unwrap();
+            Response::builder()
+                .status(200)
+                .header(CONTENT_TYPE, encoder.format_type())
+                .body(Full::new(Bytes::from(buffer)))
+        }
+        _ => Response::builder()
+            .status(404)
+            .body(Full::from("Page Not Found")),
+    }
+    .unwrap())
+}

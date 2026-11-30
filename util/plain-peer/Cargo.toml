@@ -1,0 +1,17 @@
+[package]
+name = "tentacle-secio"
+version = "0.6.8"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Plain transport compatibility types for pinned Tentacle; authenticated handshakes are disabled"
+
+[dependencies]
+bs58 = "0.5"
+rand.workspace = true
+ring = "0.17"
+unsigned-varint = "0.8"
+
+[features]
+openssl-vendored = []
+async-sign = []

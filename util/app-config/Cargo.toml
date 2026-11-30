@@ -1,0 +1,41 @@
+[package]
+name = "kryvon-app-config"
+version = "1.3.1"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+license = "MIT"
+description = "KRYVON command line arguments and config options"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+toml.workspace = true
+path-clean.workspace = true
+num_cpus.workspace = true
+
+kryvon-logger.workspace = true
+kryvon-logger-config.workspace = true
+kryvon-metrics-config.workspace = true
+kryvon-verification-traits.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-jsonrpc-types.workspace = true
+kryvon-pow.workspace = true
+kryvon-resource.workspace = true
+kryvon-build-info.workspace = true
+kryvon-types.workspace = true
+multiaddr.workspace = true
+rand.workspace = true
+sentry = { workspace = true, optional = true }
+kryvon-systemtime.workspace = true
+url = { workspace = true, features = ["serde"] }
+ubyte = { workspace = true, features = ["serde"] }
+
+[features]
+with_sentry = ["sentry"]
+
+[dev-dependencies]
+tempfile.workspace = true
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }

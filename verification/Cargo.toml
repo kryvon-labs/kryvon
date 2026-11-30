@@ -1,0 +1,31 @@
+[package]
+name = "kryvon-verification"
+version = "1.2.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON verification"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-crypto.workspace = true
+kryvon-types.workspace = true
+kryvon-script.workspace = true
+kryvon-pow.workspace = true
+kryvon-systemtime.workspace = true
+lru.workspace = true
+kryvon-traits.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-error.workspace = true
+kryvon-constant.workspace = true
+derive_more = { workspace = true, features = ["display"] }
+kryvon-verification-traits.workspace = true
+tokio = { workspace = true, features = ["sync", "macros"] }
+
+
+[dev-dependencies]
+kryvon-test-chain-utils.workspace = true
+kryvon-resource.workspace = true
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }

@@ -1,0 +1,54 @@
+[package]
+name = "kryvon-test"
+publish = false
+version = "1.0.0"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON integration tests"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[[bin]]
+name = "kryvon-test"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+toml.workspace = true
+kryvon-jsonrpc-types.workspace = true
+kryvon-app-config.workspace = true
+kryvon-network.workspace = true
+kryvon-channel.workspace = true
+kryvon-types.workspace = true
+kryvon-hash.workspace = true
+kryvon-util.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-crypto.workspace = true
+kryvon-test-chain-utils.workspace = true
+kryvon-resource.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-logger.workspace = true
+kryvon-logger-config.workspace = true
+kryvon-logger-service.workspace = true
+kryvon-error.workspace = true
+kryvon-constant.workspace = true
+kryvon-onion.workspace = true
+kryvon-store.workspace = true
+kryvon-shared.workspace = true
+tempfile.workspace = true
+reqwest.workspace = true
+rand.workspace = true
+serde_json.workspace = true
+byteorder.workspace = true
+jsonrpc-core.workspace = true
+ctrlc.workspace = true
+log.workspace = true
+
+[target.'cfg(not(target_os="windows"))'.dependencies]
+nix = { version = "0.29.0", default-features = false, features = ["signal"] }
+
+[features]
+default = []
+deadlock_detection = ["kryvon-util/deadlock_detection"]

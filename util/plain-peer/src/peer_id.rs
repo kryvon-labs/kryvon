@@ -1,0 +1,161 @@
+/// Most of the code for this module comes from `rust-libp2p`.
+use std::fmt;
+
+use rand::{Rng, thread_rng};
+use unsigned_varint::{decode, encode};
+
+use crate::PublicKey;
+
+const SHA256_CODE: u64 = 0x12;
+const SHA256_SIZE: u8 = 32;
+
+/// Identifier of a peer of the network
+///
+/// An opaque routing label. It does not authenticate a peer.
+#[derive(Clone, PartialOrd, PartialEq, Eq, Hash)]
+pub struct PeerId {
+    /// The length of this field is 34 bytes.
+    inner: Vec<u8>,
+}
+
+impl PeerId {
+    /// Builds a `PeerId` from a public key.
+    #[inline]
+    pub fn from_public_key(public_key: &PublicKey) -> Self {
+        let key_inner = public_key.inner_ref();
+        Self::from_seed(key_inner)
+    }
+
+    /// If data is a valid `PeerId`, return `PeerId`, else return error
+    pub fn from_bytes(data: Vec<u8>) -> Result<Self, Error> {
+        if data.is_empty() {
+            return Err(Error::Empty);
+        }
+
+        let (code, bytes) = decode::u64(&data).map_err(|_| Error::InvalidData)?;
+
+        if code != SHA256_CODE {
+            return Err(Error::NotSupportHashCode);
+        }
+
+        if bytes.len() != SHA256_SIZE as usize + 1 {
+            return Err(Error::WrongLength);
+        }
+
+        if bytes[0] != SHA256_SIZE {
+            return Err(Error::InvalidData);
+        }
+
+        Ok(PeerId { inner: data })
+    }
+
+    /// Return a random `PeerId`
+    pub fn random() -> Self {
+        let mut seed = [0u8; 20];
+        thread_rng().fill(&mut seed[..]);
+        Self::from_seed(&seed)
+    }
+
+    /// Return `PeerId` which used hashed seed as inner.
+    pub fn from_seed(seed: &[u8]) -> Self {
+        let mut buf = encode::u64_buffer();
+        let code = encode::u64(SHA256_CODE, &mut buf);
+
+        let header_len = code.len() + 1;
+
+        let mut inner = vec![0; header_len + SHA256_SIZE as usize];
+        inner[..code.len()].copy_from_slice(code);
+        inner[code.len()] = SHA256_SIZE;
+
+        inner[header_len..].copy_from_slice(ring::digest::digest(&ring::digest::SHA256, seed).as_ref());
+        PeerId { inner }
+    }
+
+    /// Return raw bytes representation of this peer id
+    #[inline]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.inner
+    }
+
+    /// Consume self, return raw bytes representation of this peer id
+    #[inline]
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.inner
+    }
+
+    /// Returns a base-58 encoded string of this `PeerId`.
+    #[inline]
+    pub fn to_base58(&self) -> String {
+        bs58::encode(&self.inner).into_string()
+    }
+
+    /// Returns the raw bytes of the hash of this `PeerId`.
+    #[inline]
+    pub fn digest(&self) -> &[u8] {
+        let (_, bytes) = decode::u16(&self.inner).expect("a invalid digest");
+        &bytes[1..]
+    }
+
+    /// Checks whether the public key passed as parameter matches the public key of this `PeerId`.
+    pub fn is_public_key(&self, public_key: &PublicKey) -> bool {
+        let peer_id = Self::from_public_key(public_key);
+        &peer_id == self
+    }
+}
+
+impl fmt::Debug for PeerId {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "PeerId({})", self.to_base58())
+    }
+}
+
+impl fmt::Display for PeerId {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}", self.to_base58())
+    }
+}
+
+impl From<PublicKey> for PeerId {
+    #[inline]
+    fn from(key: PublicKey) -> PeerId {
+        PeerId::from_public_key(&key)
+    }
+}
+
+impl ::std::str::FromStr for PeerId {
+    type Err = Error;
+
+    #[inline]
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.len() > 64 { return Err(Error::WrongLength); }
+        let bytes = bs58::decode(s).into_vec().map_err(|_| Error::InvalidData)?;
+        PeerId::from_bytes(bytes)
+    }
+}
+
+/// Error code from generate peer id
+#[derive(Debug)]
+pub enum Error {
+    /// invalid data
+    InvalidData,
+    /// data has wrong length
+    WrongLength,
+    /// not support hash code
+    NotSupportHashCode,
+    /// empty data
+    Empty,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Empty => write!(f, "data is empty"),
+            Error::InvalidData => write!(f, "invalid data"),
+            Error::WrongLength => write!(f, "wrong length"),
+            Error::NotSupportHashCode => write!(f, "not support hash code"),
+        }
+    }
+}
+
+impl ::std::error::Error for Error {}
+

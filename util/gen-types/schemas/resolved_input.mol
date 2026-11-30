@@ -1,0 +1,6 @@
+import blockchain;
+
+table ResolvedInput {
+    output: CellOutput,
+    data: Bytes,
+}

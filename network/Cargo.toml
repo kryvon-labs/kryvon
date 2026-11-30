@@ -1,0 +1,68 @@
+[package]
+name = "kryvon-network"
+version = "1.2.4"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "kryvon network module"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+exclude = ["fuzz"]
+
+[dependencies]
+rand.workspace = true
+serde = { workspace = true, features = ["derive"] }
+kryvon-util.workspace = true
+kryvon-stop-handler.workspace = true
+kryvon-logger.workspace = true
+kryvon-app-config.workspace = true
+kryvon-metrics.workspace = true
+tokio = { workspace = true, features = ["sync", "macros"] }
+tokio-util = { workspace = true, features = ["codec"] }
+futures.workspace = true
+kryvon-systemtime.workspace = true
+sentry = { workspace = true, optional = true }
+kryvon-hash.workspace = true
+snap.workspace = true
+kryvon-types.workspace = true
+ipnetwork.workspace = true
+serde_json.workspace = true
+bloom-filters.workspace = true
+kryvon-spawn.workspace = true
+bitflags.workspace = true
+p2p = { workspace = true, default-features = false }
+url.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+p2p = { workspace = true, default-features = false, features = [
+    "upnp",
+    "parking_lot",
+    "tokio-runtime",
+    "tokio-timer",
+    "ws",
+] }
+socket2 = "0.6"
+governor.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+p2p = { workspace = true, default-features = false, features = ["wasm-timer"] }
+idb = "0.6"
+serde-wasm-bindgen = "0.6.5"
+
+
+[features]
+with_sentry = ["sentry"]
+fuzz = []
+
+[dev-dependencies]
+tempfile.workspace = true
+criterion.workspace = true
+proptest.workspace = true
+num_cpus.workspace = true
+kryvon-systemtime = { workspace = true, features = ["enable_faketime"] }
+
+[[bench]]
+name = "peer_store"
+harness = false
+path = "src/benches/peer_store.rs"

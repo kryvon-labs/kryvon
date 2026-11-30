@@ -1,0 +1,12 @@
+import blockchain;
+import extensions;
+import resolved_input_vec;
+
+table SigningContext {
+    domain: Bytes,
+    genesis_hash: Byte32,
+    raw: Bytes,
+    resolved_inputs: ResolvedInputVec,
+    normalized_witnesses: BytesVec,
+    group_indices: Uint32Vec,
+}

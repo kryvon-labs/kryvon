@@ -1,0 +1,30 @@
+[package]
+name = "kryvon-onion"
+version = "1.2.0"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2021"
+license = "MIT"
+description = "Onion service module"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+data-encoding.workspace = true
+ed25519-dalek = { workspace = true, features = ["hazmat"] }
+hmac.workspace = true
+hex.workspace = true
+rand.workspace = true
+sha2.workspace = true
+tiny-keccak = { workspace = true, features = ["sha3"] }
+tokio = { workspace = true, features = [ "full", "macros" ]}
+kryvon-error.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-logger.workspace = true
+kryvon-stop-handler.workspace = true
+kryvon-network.workspace = true
+thiserror.workspace = true
+strum.workspace = true
+
+[dev-dependencies]
+kryvon-network.workspace = true

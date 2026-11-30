@@ -1,0 +1,67 @@
+[package]
+name = "kryvon-rpc"
+version = "1.3.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON RPC server"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-crypto.workspace = true
+kryvon-chain-spec.workspace = true
+kryvon-types.workspace = true
+kryvon-network.workspace = true
+kryvon-notify.workspace = true
+kryvon-shared.workspace = true
+kryvon-store.workspace = true
+kryvon-sync.workspace = true
+kryvon-chain.workspace = true
+kryvon-logger.workspace = true
+kryvon-logger-service.workspace = true
+kryvon-app-config.workspace = true
+kryvon-constant.workspace = true
+jsonrpc-core.workspace = true
+serde_json.workspace = true
+jsonrpc-utils = { workspace = true, features = ["server", "macros", "axum"] }
+axum-streams = { version = "0.21", features=["json"] }
+kryvon-jsonrpc-types.workspace = true
+kryvon-verification.workspace = true
+kryvon-verification-traits.workspace = true
+kryvon-traits.workspace = true
+kryvon-util.workspace = true
+kryvon-systemtime.workspace = true
+kryvon-error.workspace = true
+kryvon-reward-calculator.workspace = true
+kryvon-tx-pool.workspace = true
+kryvon-memory-tracker.workspace = true
+kryvon-pow.workspace = true
+kryvon-indexer.workspace = true
+kryvon-indexer-sync.workspace = true
+kryvon-rich-indexer.workspace = true
+kryvon-stop-handler.workspace = true
+kryvon-db-schema.workspace = true
+itertools.workspace = true
+tokio.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util.workspace = true
+tower-http = { workspace = true, features = ["timeout", "cors"] }
+async-stream.workspace = true
+kryvon-async-runtime.workspace = true
+schemars.workspace = true
+sysinfo.workspace = true
+bitflags.workspace = true
+lru.workspace = true
+
+
+[dev-dependencies]
+reqwest = { workspace = true, features = ["blocking", "json"] }
+serde = { workspace = true, features = ["derive"] }
+kryvon-shared.workspace = true
+kryvon-test-chain-utils.workspace = true
+tempfile.workspace = true
+pretty_assertions.workspace = true

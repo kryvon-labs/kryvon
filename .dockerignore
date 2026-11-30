@@ -1,0 +1,9 @@
+README.md
+kryvon.toml
+kryvon-miner.toml
+target/
+data/
+specs/
+docs/
+docker/
+!docker/docker-entrypoint.sh

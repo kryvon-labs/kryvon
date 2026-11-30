@@ -1,0 +1,27 @@
+name = "kryvon"
+
+[genesis]
+issued_cells = [
+  { capacity = 3000000000000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0xfc6a14efa21dda983e863549c2c6015132147a1e30433db78e0226bfeb4f9908", hash_type = "data" } },
+]
+version = 0
+parent_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
+timestamp = 1796034540000
+compact_target = 0x1e02cbd3
+hash = "0xfc53392312b0f85d23f8bfd7bb33e9a105095acc89f6f579687bb124c2827334"
+uncles_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
+nonce = "0x0"
+
+[genesis.genesis_cell]
+message = "KRYVON native SQIsign genesis; height issuance V1"
+
+[genesis.bootstrap_lock]
+code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65"
+args = "0xfc6a14efa21dda983e863549c2c6015132147a1e30433db78e0226bfeb4f9908"
+hash_type = "data"
+
+[params]
+genesis_epoch_length = 240
+
+[pow]
+func = "Eaglesong"

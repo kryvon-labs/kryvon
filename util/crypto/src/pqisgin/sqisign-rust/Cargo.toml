@@ -1,0 +1,15 @@
+[package]
+name = "kryvon-sqisign"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lib]
+path = "src/sqisign.rs"
+
+[[bin]]
+name = "sqisign-experiment"
+path = "src/main.rs"

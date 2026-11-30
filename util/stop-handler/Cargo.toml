@@ -1,0 +1,24 @@
+[package]
+name = "kryvon-stop-handler"
+version = "1.1.1"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+license = "MIT"
+description = "Stop handler utilities for graceful shutdown"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+[dependencies]
+kryvon-logger.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+kryvon-channel.workspace = true
+kryvon-util.workspace = true
+kryvon-async-runtime.workspace = true
+tokio-util.workspace = true
+
+
+[dev-dependencies]
+ctrlc = { workspace = true, features = ["termination"] }
+libc.workspace = true
+rand.workspace = true

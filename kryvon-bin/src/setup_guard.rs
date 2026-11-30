@@ -1,0 +1,120 @@
+use kryvon_app_config::ExitCode;
+use kryvon_async_runtime::Handle;
+use kryvon_build_info::Version;
+use kryvon_logger_service::{self, LoggerInitGuard};
+use kryvon_metrics_service::{self, Guard as MetricsInitGuard};
+
+use crate::setup::Setup;
+
+pub const KRYVON_LOG_ENV: &str = "KRYVON_LOG";
+
+pub struct SetupGuard {
+    _logger_guard: Option<LoggerInitGuard>,
+    #[cfg(feature = "with_sentry")]
+    _sentry_guard: Option<sentry::ClientInitGuard>,
+    _metrics_guard: MetricsInitGuard,
+}
+
+impl SetupGuard {
+    #[cfg(feature = "with_sentry")]
+    pub(crate) fn from_setup(
+        setup: &Setup,
+        version: &Version,
+        async_handle: Handle,
+        silent_logging: bool,
+        enable_logging: bool,
+    ) -> Result<(Self, kryvon_logger_config::Config), ExitCode> {
+        // Initialization of logger must do before sentry, since `logger::init()` and
+        // `sentry_config::init()` both registers custom panic hooks, but `logger::init()`
+        // replaces all hooks previously registered.
+        let logger_guard = if enable_logging {
+            Some(if silent_logging {
+                kryvon_logger_service::init_silent()?
+            } else {
+                let mut logger_config = setup.config.logger().to_owned();
+                if logger_config.emit_sentry_breadcrumbs.is_none() {
+                    logger_config.emit_sentry_breadcrumbs = Some(setup.is_sentry_enabled);
+                }
+                kryvon_logger_service::init(Some(KRYVON_LOG_ENV), logger_config, None)?
+            })
+        } else {
+            None
+        };
+
+        let sentry_guard = if setup.is_sentry_enabled {
+            let sentry_config = setup.config.sentry();
+
+            kryvon_logger::info_target!(
+                crate::LOG_TARGET_SENTRY,
+                "**Notice**: \
+                 The kryvon process will send stack trace to sentry on Rust panics. \
+                 This is enabled by default before mainnet, which can be opted out by setting \
+                 the option `dsn` to empty in the config file. The DSN is now {}",
+                sentry_config.dsn
+            );
+
+            let guard = sentry_config.init(version);
+
+            sentry::configure_scope(|scope| {
+                scope.set_tag("subcommand", &setup.subcommand_name);
+            });
+
+            Some(guard)
+        } else {
+            kryvon_logger::info_target!(crate::LOG_TARGET_SENTRY, "sentry is disabled");
+            None
+        };
+
+        let metrics_config = setup.config.metrics().to_owned();
+        let metrics_guard =
+            kryvon_metrics_service::init(metrics_config, async_handle).map_err(|err| {
+                eprintln!("Config Error: {err:?}");
+                ExitCode::Config
+            })?;
+
+        Ok((
+            Self {
+                _logger_guard: logger_guard,
+                _sentry_guard: sentry_guard,
+                _metrics_guard: metrics_guard,
+            },
+            setup.config.logger().to_owned(),
+        ))
+    }
+
+    #[cfg(not(feature = "with_sentry"))]
+    pub(crate) fn from_setup(
+        setup: &Setup,
+        _version: &Version,
+        async_handle: Handle,
+        silent_logging: bool,
+        // For kryvon run, logging can be disabled here, since it requires `Shared` to create a logger that will be used for `kryvon run`
+        enable_logging: bool,
+    ) -> Result<(Self, kryvon_logger_config::Config), ExitCode> {
+        let logger_guard = if enable_logging {
+            Some(if silent_logging {
+                kryvon_logger_service::init_silent()?
+            } else {
+                let logger_config = setup.config.logger().to_owned();
+                kryvon_logger_service::init(Some(KRYVON_LOG_ENV), logger_config, None)?
+            })
+        } else {
+            None
+        };
+
+        let metrics_config = setup.config.metrics().to_owned();
+        let metrics_guard =
+            kryvon_metrics_service::init(metrics_config, async_handle).map_err(|err| {
+                eprintln!("Config Error: {err:?}");
+                ExitCode::Config
+            })?;
+
+        Ok((
+            Self {
+                _logger_guard: logger_guard,
+                _metrics_guard: metrics_guard,
+            },
+            setup.config.logger().to_owned(),
+        ))
+    }
+}

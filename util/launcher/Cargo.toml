@@ -1,0 +1,45 @@
+[package]
+name = "kryvon-launcher"
+version = "1.3.1"
+license = "MIT"
+authors = ["Nervos Core Dev <dev@nervos.org>"]
+edition = "2024"
+description = "KRYVON launcher"
+homepage = "https://github.com/nervosnetwork/ckb"
+repository = "https://github.com/nervosnetwork/ckb"
+rust-version = "1.95.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+kryvon-types.workspace = true
+kryvon-crypto.workspace = true
+kryvon-store.workspace = true
+kryvon-app-config.workspace = true
+kryvon-logger.workspace = true
+kryvon-build-info.workspace = true
+kryvon-jsonrpc-types.workspace = true
+kryvon-chain.workspace = true
+kryvon-shared.workspace = true
+kryvon-network.workspace = true
+kryvon-rpc.workspace = true
+kryvon-resource.workspace = true
+kryvon-sync.workspace = true
+kryvon-verification.workspace = true
+kryvon-verification-traits.workspace = true
+kryvon-async-runtime.workspace = true
+kryvon-channel.workspace = true
+kryvon-tx-pool.workspace = true
+kryvon-light-client-protocol-server.workspace = true
+kryvon-block-filter.workspace = true
+kryvon-constant.workspace = true
+kryvon-onion.workspace = true
+
+[features]
+with_sentry = [
+    "kryvon-sync/with_sentry",
+    "kryvon-network/with_sentry",
+    "kryvon-app-config/with_sentry",
+]
+portable = ["kryvon-shared/portable"]
+march-native = ["kryvon-shared/march-native"]
