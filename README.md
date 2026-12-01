@@ -2,14 +2,80 @@
 
 KRYVON is a public, permissionless, quantum-resistant layer-1 blockchain using proof of work and post-quantum SQIsign signatures.
 
-## Quick Start
+## Build from Source
 
-On Linux or macOS, use Rust 1.95.0, a C/C++ toolchain, CMake, and libclang. Run these commands from the repository root to build KRYVON and start a development node under `target/`.
+### Install system dependencies
+
+On macOS, install the Xcode Command Line Tools if needed.
 
 ```sh
-cargo build --release --locked --bin kryvon
-./target/release/kryvon -C target/kryvon-quick-start init --chain dev
-./target/release/kryvon -C target/kryvon-quick-start run
+xcode-select --install
+```
+
+Once the Command Line Tools are installed, use [Homebrew](https://brew.sh/) to install the remaining build tools.
+
+```sh
+brew install cmake llvm pkgconf
+```
+
+If the build reports that it cannot find libclang, set this in the build terminal.
+
+```sh
+export LIBCLANG_PATH="$(brew --prefix llvm)/lib"
+```
+
+On Debian or Ubuntu, install the native build tools and certificates.
+
+```sh
+sudo apt update
+sudo apt install build-essential clang cmake libclang-dev libssl-dev pkg-config curl ca-certificates
+```
+
+### Install Rust 1.95.0
+
+For a first-time Rustup installation, run the installer from [rustup.rs](https://rustup.rs/).
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --profile minimal --default-toolchain none
+```
+
+With Rustup installed, run these commands from the repository root.
+
+```sh
+export PATH="$HOME/.cargo/bin:$PATH"
+rustup toolchain install 1.95.0 --profile minimal
+rustc +1.95.0 --version
+```
+
+The compiler should report `rustc 1.95.0`, the version pinned in [rust-toolchain.toml](rust-toolchain.toml). If Cargo reports `rustc 1.90.0 is not supported`, check `command -v cargo` and put `$HOME/.cargo/bin` first in the terminal's `PATH`.
+
+### Build the release binary
+
+Cargo downloads the Rust dependencies listed in `Cargo.lock` on the first build.
+
+```sh
+cargo +1.95.0 build --release --locked --bin kryvon
+```
+
+### Add `kryvon` to your PATH
+
+From the repository root, install the built binary into your user bin directory.
+
+```sh
+install -m 755 target/release/kryvon "$HOME/.cargo/bin/kryvon"
+export PATH="$HOME/.cargo/bin:$PATH"
+kryvon --version
+```
+
+Add the `export PATH` line to `~/.zshrc` for zsh or `~/.bashrc` for Bash so new terminals can find `kryvon`. Run the `install` command again after rebuilding to update the installed binary.
+
+## Quick Start
+
+Initialize mainnet once. You can then run KRYVON from any directory.
+
+```sh
+kryvon init --chain mainnet
+kryvon run
 ```
 
 In a second terminal, query the node for its current block height.
@@ -20,9 +86,47 @@ curl -fsS -H 'content-type: application/json' \
   http://127.0.0.1:8114
 ```
 
-A fresh development node returns `0x0` as the result. Press Ctrl+C to stop the node and use the same `run` command to restart it with its existing data.
+A fresh node returns `0x0` as the result. Press Ctrl+C to stop it and run `kryvon run` to restart it.
+
+KRYVON stores its config and data under `~/.kryvon` by default. To use an existing node, set `KRYVON_HOME` to its absolute directory in your shell startup file. The `-C` option selects a directory for a single command.
 
 By default, RPC listens on `127.0.0.1:8114` and P2P listens on all IPv4 interfaces on port `8115`.
+
+### Run in the background
+
+On macOS and Linux, stop any foreground instance with Ctrl+C, then start the node as a daemon.
+
+```sh
+kryvon run --daemon
+```
+
+Use `kryvon daemon --check` to check its status and `kryvon daemon --stop` to stop it.
+
+## Windows with Docker Desktop
+
+Install Docker Desktop for Windows and use its WSL 2 backend in Linux container mode. In PowerShell, check that the engine reports `linux`. [Docker Desktop installation guide](https://docs.docker.com/desktop/setup/install/windows-install/)
+
+```powershell
+docker info --format '{{.OSType}}'
+```
+
+Build the image once from the repository root.
+
+```powershell
+docker build -f docker/hub/Dockerfile -t kryvon:local .
+```
+
+Run the remaining commands from any PowerShell directory. Initialize the mainnet volume once, then start the node in the background.
+
+```powershell
+docker volume create kryvon-data
+docker run --rm -v kryvon-data:/var/lib/kryvon --entrypoint /bin/kryvon kryvon:local init --chain mainnet
+docker run -d --name kryvon --restart unless-stopped -v kryvon-data:/var/lib/kryvon --entrypoint /bin/kryvon kryvon:local run
+```
+
+The Windows commands invoke the Linux binary directly so they also work when Git checks out the entrypoint script with CRLF line endings. The `kryvon-data` volume keeps the config and chain data, and the RPC and P2P ports stay inside the Docker network.
+
+Watch the node logs with `docker logs -f kryvon`. Use `docker stop --timeout 60 kryvon` to stop the node and `docker start kryvon` to start it again with the same data.
 
 ## Join a Network
 

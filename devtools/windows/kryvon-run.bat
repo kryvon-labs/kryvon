@@ -1,5 +1,5 @@
 @ECHO off
 CLS
 PUSHD %~dp0
-kryvon run
+kryvon -C . run
 PAUSE

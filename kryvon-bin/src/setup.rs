@@ -430,11 +430,18 @@ impl Setup {
         })
     }
 
-    /// Resolves the root directory for kryvon from the command line arguments.
+    /// Resolves the node directory from the CLI, environment, or user home.
     pub fn root_dir_from_matches(matches: &ArgMatches) -> Result<PathBuf, ExitCode> {
         let config_dir = match matches.get_one::<String>(cli::ARG_CONFIG_DIR) {
             Some(arg_config_dir) => PathBuf::from(arg_config_dir),
-            None => ::std::env::current_dir()?,
+            None => user_node_dir(
+                std::env::var_os("KRYVON_HOME").map(PathBuf::from),
+                std::env::home_dir(),
+            )
+            .ok_or_else(|| {
+                eprintln!("Config Error: set KRYVON_HOME to an absolute path or use -C.");
+                ExitCode::Config
+            })?,
         };
         std::fs::create_dir_all(&config_dir)?;
         Ok(config_dir)
@@ -496,9 +503,40 @@ fn is_daemon(subcommand_name: &str) -> bool {
     matches!(subcommand_name, cli::CMD_RUN | cli::CMD_MINER)
 }
 
+fn user_node_dir(configured: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    configured
+        .or_else(|| home.map(|dir| dir.join(".kryvon")))
+        .filter(|dir| dir.is_absolute())
+}
+
 fn consensus_from_spec(spec: &ChainSpec) -> Result<Consensus, ExitCode> {
     spec.build_consensus().map_err(|err| {
         eprintln!("chainspec error: {err}");
         ExitCode::Config
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_node_directory_defaults_to_home_and_accepts_absolute_override() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().to_owned();
+        let configured = home.join("existing-node");
+        assert_eq!(
+            user_node_dir(None, Some(home.clone())),
+            Some(home.join(".kryvon"))
+        );
+        assert_eq!(
+            user_node_dir(Some(configured.clone()), Some(home.clone())),
+            Some(configured)
+        );
+        assert_eq!(
+            user_node_dir(Some(PathBuf::from("relative")), Some(home)),
+            None
+        );
+        assert_eq!(user_node_dir(None, None), None);
+    }
 }

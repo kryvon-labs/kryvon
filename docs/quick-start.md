@@ -2,19 +2,10 @@
 
 The following steps will assume that the shell can find the executable `kryvon`.
 
-First create a directory to run KRYVON
+Initialize the mainnet configuration once. KRYVON uses `~/.kryvon` by default, and `KRYVON_HOME` can point to an existing node directory.
 
 ```shell
-mkdir kryvon-dev
-cd kryvon-dev
-```
-
-All the following commands will run in the same directory.
-
-Then init the directory with the default config files.
-
-```shell
-kryvon init
+kryvon init --chain mainnet
 ```
 
 See how to [configure KRYVON](configure.md) if you like to tweak the options.
@@ -24,13 +15,13 @@ node directory.
 
 ## Start Node
 
-Start the node from the directory
+Start the node from any working directory.
 
 ```shell
 kryvon run
 ```
 
-Restarting in the same directory will reuse the data.
+Restarting uses the same node data.
 
 Windows users can double click `kryvon-run.bat` to start the node.
 

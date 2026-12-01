@@ -1,5 +1,20 @@
-use crate::{HeaderIndex, SharedBuilder};
+use crate::{HeaderIndex, SharedBuilder, shared_builder::open_or_create_db};
+use kryvon_app_config::{DBConfig, ExitCode};
 use kryvon_types::{U256, core::HeaderBuilder, packed::Byte32};
+
+#[test]
+fn opening_a_locked_database_returns_an_io_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = DBConfig {
+        path: dir.path().join("db"),
+        ..Default::default()
+    };
+    let open = || open_or_create_db("kryvon", dir.path(), &config);
+    let writer = open().unwrap();
+    assert!(matches!(open(), Err(ExitCode::IO)));
+    drop(writer);
+    assert!(open().is_ok());
+}
 
 #[test]
 fn unverified_tip_uses_the_verified_snapshot_without_rewriting_the_candidate() {

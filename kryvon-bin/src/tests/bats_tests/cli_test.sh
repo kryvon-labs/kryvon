@@ -84,7 +84,7 @@ bash ${KRYVON_BATS_CORE_DIR}/bats-assert/load.bash
 
 cd ${KRYVON_BATS_TESTBED}
 
-./kryvon init --force && sed -i 's/filter = "info"/filter = "debug"/g' kryvon.toml && ./kryvon import kryvon_mainnet_4000.json
+./kryvon -C . init --force && sed -i 's/filter = "info"/filter = "debug"/g' kryvon.toml && ./kryvon -C . import kryvon_mainnet_4000.json
 
 export PATH=${KRYVON_BATS_TESTBED}:/tmp/kryvon_bats_bin/tmp_install/bin:${PATH}
 export BATS_LIB_PATH=${KRYVON_BATS_CORE_DIR}

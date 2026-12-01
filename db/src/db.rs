@@ -32,7 +32,8 @@ const DEFAULT_CACHE_SIZE: usize = 256 << 20;
 const DEFAULT_CACHE_ENTRY_CHARGE_SIZE: usize = 4096;
 
 impl RocksDB {
-    pub(crate) fn open_with_check(config: &DBConfig, columns: u32) -> Result<Self> {
+    /// Open a database with the given configuration and return any opening error.
+    pub fn open_with_check(config: &DBConfig, columns: u32) -> Result<Self> {
         let cf_names: Vec<_> = (0..columns).map(|c| c.to_string()).collect();
         let mut cache = None;
 

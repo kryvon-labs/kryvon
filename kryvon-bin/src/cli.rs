@@ -125,7 +125,7 @@ const GROUP_BA: &str = "ba";
 pub fn basic_app() -> Command {
     let command = Command::new(BIN_NAME)
         .author("Nervos Core Dev <dev@nervos.org>")
-        .about("Nervos KRYVON - The Common Knowledge Base")
+        .about("KRYVON — Quantum-Resistant Chain")
         .subcommand_required(true)
         .arg_required_else_help(true)
         .term_width(110)
@@ -136,7 +136,7 @@ pub fn basic_app() -> Command {
                 .value_name("path")
                 .action(clap::ArgAction::Set)
                 .help(
-                    "Run as if KRYVON was started in <path>, instead of the current working directory.",
+                    "Use <path> for the node directory (default: KRYVON_HOME or ~/.kryvon).",
                 ),
         )
         .subcommand(run())
@@ -296,10 +296,11 @@ fn reset_data() -> Command {
 
 pub(crate) fn stats() -> Command {
     Command::new(CMD_STATS)
+        .long_flag(CMD_STATS)
         .about(
-            "Chain stats\n\
+            "Offline chain stats\n\
              Example:\n\
-             kryvon -C <dir> stats --from 1 --to 500",
+             kryvon stats --from 1 --to 500",
         )
         .arg(
             Arg::new(ARG_FROM)

@@ -28,6 +28,7 @@ RUN chown -R kryvon:kryvon /var/lib/kryvon \
 
 USER kryvon
 ENV KRYVON_CHAIN=mainnet
+ENV KRYVON_HOME=/var/lib/kryvon
 
 EXPOSE 8114 8115
 VOLUME ["/var/lib/kryvon"]

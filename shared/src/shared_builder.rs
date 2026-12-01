@@ -61,6 +61,12 @@ pub fn open_or_create_db(
     root_dir: &Path,
     config: &DBConfig,
 ) -> Result<RocksDB, ExitCode> {
+    let open = || {
+        RocksDB::open_with_check(config, COLUMNS).map_err(|err| {
+            eprintln!("Database error: {}", err.root_cause());
+            ExitCode::IO
+        })
+    };
     let migrate = Migrate::new(&config.path);
 
     let read_only_db = migrate.open_read_only_db().map_err(|e| {
@@ -78,7 +84,7 @@ pub fn open_or_create_db(
                 );
                 Err(ExitCode::Failure)
             }
-            Ordering::Equal => Ok(RocksDB::open(config, COLUMNS)),
+            Ordering::Equal => open(),
             Ordering::Less => {
                 let can_run_in_background = migrate.can_run_in_background(&db);
                 if migrate.require_expensive(&db, false) && !can_run_in_background {
@@ -94,7 +100,7 @@ pub fn open_or_create_db(
                     Err(ExitCode::Failure)
                 } else if can_run_in_background {
                     info!("process migrations in background ...");
-                    let db = RocksDB::open(config, COLUMNS);
+                    let db = open()?;
                     migrate.migrate(db.clone(), true).map_err(|err| {
                         eprintln!("Run error: {err:?}");
                         ExitCode::Failure
@@ -115,12 +121,12 @@ pub fn open_or_create_db(
                         })?;
                     }
 
-                    Ok(RocksDB::open(config, COLUMNS))
+                    open()
                 }
             }
         }
     } else {
-        let db = RocksDB::open(config, COLUMNS);
+        let db = open()?;
         migrate.init_db_version(&db).map_err(|e| {
             eprintln!("Migrate init_db_version error {e}");
             ExitCode::Failure

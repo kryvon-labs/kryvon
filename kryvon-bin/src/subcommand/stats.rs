@@ -33,7 +33,12 @@ impl Statics {
             None,
             async_handle,
             args.consensus,
-        )?;
+        )
+        .inspect_err(|code| {
+            if *code == ExitCode::IO {
+                eprintln!("If your node is running, stop it before collecting offline stats.");
+            }
+        })?;
         let (shared, _) = shared_builder.build()?;
 
         let tip_number = shared.snapshot().tip_number();
@@ -42,6 +47,7 @@ impl Statics {
         let to = args.to.unwrap_or(tip_number);
 
         if from >= to {
+            eprintln!("No blocks in stats range ({from}, {to}]. Chain tip is at height {tip_number}.");
             return Err(ExitCode::Cli);
         }
 

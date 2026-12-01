@@ -33,6 +33,14 @@ fn stats_args() {
 
     let stats = app.try_get_matches_from(vec!["", CMD_STATS, "--from", "10", "--to", "100"]);
     assert!(stats.is_ok());
+
+    let matches = basic_app()
+        .try_get_matches_from([BIN_NAME, "--stats", "--from", "10", "--to", "100"])
+        .unwrap();
+    let (command, args) = matches.subcommand().unwrap();
+    assert_eq!(command, CMD_STATS);
+    assert_eq!(args.get_one::<u64>(ARG_FROM), Some(&10));
+    assert_eq!(args.get_one::<u64>(ARG_TO), Some(&100));
 }
 
 #[test]

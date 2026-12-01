@@ -80,7 +80,7 @@ function kryvon_change_epoch_length_for_dumm_mode { #@test
     return 1
   fi
 
-  kryvon init -c dev --import-spec mainnet.toml --force
+  kryvon -C . init -c dev --import-spec mainnet.toml --force
 
   sed -i 's/Eaglesong/Dummy/g' specs/dev.toml
   sed -i '/genesis_epoch_length = 1743/a permanent_difficulty_in_dummy = true\nepoch_duration_target = 80\n' specs/dev.toml
