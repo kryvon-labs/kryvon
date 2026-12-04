@@ -9,6 +9,11 @@ set(ENABLE_TESTS OFF CACHE BOOL "Do not build the upstream test suite" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "Do not register upstream tests" FORCE)
 set(ENABLE_CT_TESTING OFF CACHE BOOL "Use the normal system RNG build" FORCE)
 
+# The Rust linker reads the bundled static archive without a GCC LTO plugin.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
+endif()
+
 get_filename_component(SQISIGN_REPOSITORY "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_subdirectory("${SQISIGN_REPOSITORY}" sqisign EXCLUDE_FROM_ALL)
 
