@@ -135,9 +135,7 @@ pub fn basic_app() -> Command {
                 .short('C')
                 .value_name("path")
                 .action(clap::ArgAction::Set)
-                .help(
-                    "Use <path> for the node directory (default: KRYVON_HOME or ~/.kryvon).",
-                ),
+                .help("Use <path> for the node directory (default: KRYVON_HOME or ~/.kryvon)."),
         )
         .subcommand(run())
         .subcommand(miner())

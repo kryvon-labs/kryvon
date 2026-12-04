@@ -294,11 +294,16 @@ pub struct FeeCalculator {
 }
 
 impl FeeCalculator {
-    fn new(transaction: Arc<ResolvedTransaction>) -> Self { Self { transaction } }
+    fn new(transaction: Arc<ResolvedTransaction>) -> Self {
+        Self { transaction }
+    }
 
     fn transaction_fee(&self) -> Result<Capacity, Error> {
-        if self.transaction.is_cellbase() { return Ok(Capacity::zero()); }
-        self.transaction.transaction_fee()
+        if self.transaction.is_cellbase() {
+            return Ok(Capacity::zero());
+        }
+        self.transaction
+            .transaction_fee()
             .map_err(|e| Error::from(InternalErrorKind::CapacityOverflow.other(e)))
     }
 }
@@ -538,10 +543,7 @@ impl CapacityVerifier {
 
         Ok(())
     }
-
 }
-
-
 
 const LOCK_TYPE_FLAG: u64 = 1 << 63;
 const METRIC_TYPE_FLAG_MASK: u64 = 0x6000_0000_0000_0000;
@@ -802,4 +804,3 @@ impl<'a> ScriptHashTypeVerifier<'a> {
         Ok(())
     }
 }
-

@@ -11,7 +11,8 @@ issued_cells = [
   { capacity = 820200000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0x2ff01ec8542dabcd30eb4bd64ce5895d6c96f051331e0a3508d8f5428cbbc237", hash_type = "data" } },
   { capacity = 104861700000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0xb9f4d4ec5ed7c69feaaf6c06dbfd5eab67e0a8270557b7c0542b19c48168a36a", hash_type = "data" } },
   { capacity = 5253000000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0x323525d592544ad2f2a5c9456b2f8e5cd8f6d7f496c3809bd936b456325978bb", hash_type = "data" } },
-  { capacity = 3000000000000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0x362316f4b7243e5eb6e7139ae515638c53d01626082e452adbab4ec08afe6400", hash_type = "data" } },
+  # The test reserve brings all eight allocations to the protocol premine total.
+  { capacity = 2883775800000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0x362316f4b7243e5eb6e7139ae515638c53d01626082e452adbab4ec08afe6400", hash_type = "data" } },
   { capacity = 50500000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0xae2eb6bfa7d6f0246835ff676d06599e10df86aeda280030815cafbdf572a7ff", hash_type = "data" } },
   # Former dependency-group collateral; no additional issuance.
   { capacity = 11700000000, lock = { code_hash = "0x0ab222ccd15b0160e2113b036ffe7a0d4cbcb40ac2fe7454194f381a33bd0d65", args = "0xf12b8443b647248db6f7aea9ac610e8fa29e50a1bda58e5f39b4cee5eddfbdca", hash_type = "data" } },

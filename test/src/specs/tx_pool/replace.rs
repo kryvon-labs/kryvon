@@ -1,18 +1,19 @@
+mod conflict_relay;
+pub use conflict_relay::{RbfCyclingAttack, SendConflictTxToRelay, SendConflictTxToRelayRBF};
+
 use crate::{
     Node, Spec,
     rpc::RpcClient,
     util::{
         cell::gen_spendable,
-        transaction::{
-            always_success_transaction, always_success_transactions, get_tx_pool_conflicts,
-        },
+        transaction::{always_success_transactions, get_tx_pool_conflicts, payment_chain},
     },
-    utils::wait_until,
+    utils::{assert_send_transaction_fail, wait_until},
 };
 use kryvon_jsonrpc_types::Status;
 use kryvon_logger::info;
 use kryvon_types::{
-    core::{Capacity, DepType, TransactionView, capacity_bytes, cell::CellMetaBuilder},
+    core::{Capacity, FeeRate, TransactionView, capacity_bytes},
     packed::{Byte32, CellDep, CellDepBuilder, CellInput, CellOutputBuilder, OutPoint},
     prelude::*,
 };
@@ -28,10 +29,12 @@ impl Spec for RbfEnable {
         let tx1 = node0.new_transaction(tx_hash_0);
 
         let output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         let tx1 = tx1.as_advanced_builder().set_outputs(vec![output]).build();
+        let tx1 = node0.sign_payment(tx1);
 
         node0.rpc_client().send_transaction(tx1.data().into());
         let ret = node0
@@ -59,23 +62,29 @@ impl Spec for RbfBasic {
         let tx1 = node0.new_transaction(tx_hash_0.clone());
         let tx2_temp = node0.new_transaction(tx_hash_0);
         let output = CellOutputBuilder::default()
+            .lock(node0.always_success_script())
             .capacity(capacity_bytes!(99))
             .build();
 
         let tx1 = tx1.as_advanced_builder().set_outputs(vec![output]).build();
+        let tx1 = node0.sign_payment(tx1);
         // assume tx1's replace fee is ok
         node0.rpc_client().send_transaction(tx1.data().into());
         let ret = node0
             .rpc_client()
             .get_transaction_with_verbosity(tx1.hash(), 2);
-        // min_replace_fee is 363
-        // fee is 100000000
-        assert_eq!(ret.fee.unwrap().to_string(), "0x5f5e100");
-        // replace fee is 100000363
-        assert_eq!(ret.min_replace_fee.unwrap().to_string(), "0x5f5e26b");
+        let increment = FeeRate(1500)
+            .fee(tx1.data().serialized_size_in_block() as u64)
+            .as_u64();
+        assert_eq!(ret.fee.unwrap().value(), capacity_bytes!(1).as_u64());
+        assert_eq!(
+            ret.min_replace_fee.unwrap().value(),
+            capacity_bytes!(1).as_u64() + increment
+        );
 
         // Set tx2 fee to a higher value, tx1 capacity is 99, set tx2 capacity to 95 for +4 fee.
         let output = CellOutputBuilder::default()
+            .lock(node0.always_success_script())
             .capacity(capacity_bytes!(95))
             .build();
 
@@ -83,6 +92,7 @@ impl Spec for RbfBasic {
             .as_advanced_builder()
             .set_outputs(vec![output])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         let res = node0
             .rpc_client()
@@ -93,10 +103,11 @@ impl Spec for RbfBasic {
         let ret = node0
             .rpc_client()
             .get_transaction_with_verbosity(tx2.hash(), 2);
-        // fee is 500000000
-        assert!(ret.fee.unwrap().to_string() == "0x1dcd6500");
-        // replace fee is 500000363
-        assert!(ret.min_replace_fee.unwrap().to_string() == "0x1dcd666b");
+        assert_eq!(ret.fee.unwrap().value(), capacity_bytes!(5).as_u64());
+        assert_eq!(
+            ret.min_replace_fee.unwrap().value(),
+            capacity_bytes!(5).as_u64() + increment
+        );
 
         node0.mine_with_blocking(|template| template.proposals.len() != 2);
         node0.mine_with_blocking(|template| template.number.value() != 14);
@@ -230,13 +241,16 @@ impl Spec for RbfSameInputwithLessFee {
         let tx2_temp = node0.new_transaction(tx_hash_0);
 
         let output1 = CellOutputBuilder::default()
+            .lock(node0.always_success_script())
             .capacity(capacity_bytes!(80))
             .build();
 
         let tx1 = tx1.as_advanced_builder().set_outputs(vec![output1]).build();
+        let tx1 = node0.sign_payment(tx1);
 
         // Set tx2 fee to a lower value
         let output2 = CellOutputBuilder::default()
+            .lock(node0.always_success_script())
             .capacity(capacity_bytes!(90))
             .build();
 
@@ -244,6 +258,7 @@ impl Spec for RbfSameInputwithLessFee {
             .as_advanced_builder()
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         node0.rpc_client().send_transaction(tx1.data().into());
         let res = node0
@@ -251,9 +266,17 @@ impl Spec for RbfSameInputwithLessFee {
             .send_transaction_result(tx2.data().into());
         assert!(res.is_err(), "tx2 should be rejected");
         let message = res.err().unwrap().to_string();
-        assert!(message.contains(
-            "Tx's current fee is 1000000000, expect it to >= 2000000363 to replace old txs"
-        ));
+        let actual = capacity_bytes!(10).as_u64();
+        let required = capacity_bytes!(20).as_u64()
+            + FeeRate(1500)
+                .fee(tx2.data().serialized_size_in_block() as u64)
+                .as_u64();
+        assert!(
+            message.contains(&format!(
+                "Tx's current fee is {actual}, expect it to >= {required} to replace old txs"
+            )),
+            "{message}"
+        );
 
         // local submit tx RBF check failed, will be added into conflicts pool
         assert_eq!(get_tx_pool_conflicts(node0), vec![tx2.hash().into()]);
@@ -276,37 +299,26 @@ impl Spec for RbfTooManyDescendants {
         // build txs chain
         let tx0 = node0.new_transaction_spend_tip_cellbase();
         let tx0_temp = tx0.clone();
-        let mut txs = vec![tx0];
         let max_count = 101;
-        while txs.len() <= max_count {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, tx0, max_count + 1);
         assert_eq!(txs.len(), max_count + 1);
         // send tx chain
         for tx in txs[..=max_count - 1].iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         // Set tx2 fee to a higher value
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         let tx2 = tx0_temp
             .as_advanced_builder()
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         let res = node0
             .rpc_client()
@@ -324,7 +336,8 @@ impl Spec for RbfTooManyDescendants {
     }
 
     fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
-        config.tx_pool.min_rbf_rate = kryvon_types::core::FeeRate(1500);
+        config.tx_pool.min_rbf_rate = FeeRate(1500);
+        config.tx_pool.max_ancestors_count = 102;
     }
 }
 
@@ -339,32 +352,20 @@ impl Spec for RbfContainNewTx {
 
         // build txs chain
         let tx0 = node0.new_transaction_spend_tip_cellbase();
-        let mut txs = vec![tx0];
         let max_count = 5;
-        while txs.len() <= max_count {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, tx0, max_count + 1);
         assert_eq!(txs.len(), max_count + 1);
         // send tx chain
         for tx in txs[..=max_count - 1].iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         let clone_tx = txs[2].clone();
         // Set tx2 fee to a higher value
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         let tx2 = clone_tx
@@ -383,6 +384,7 @@ impl Spec for RbfContainNewTx {
             ])
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         let res = node0
             .rpc_client()
@@ -415,32 +417,20 @@ impl Spec for RbfContainInvalidInput {
 
         // build txs chain
         let tx0 = node0.new_transaction_spend_tip_cellbase();
-        let mut txs = vec![tx0];
         let max_count = 5;
-        while txs.len() <= max_count {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, tx0, max_count + 1);
         assert_eq!(txs.len(), max_count + 1);
         // send Tx chain
         for tx in txs[..=max_count - 1].iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         let clone_tx = txs[2].clone();
         // Set tx2 fee to a higher value
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         let tx2 = clone_tx
@@ -459,6 +449,7 @@ impl Spec for RbfContainInvalidInput {
             ])
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         let res = node0
             .rpc_client()
@@ -495,7 +486,8 @@ impl Spec for RbfChildPayForParent {
         let max_count = 5;
 
         let output5 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(50))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         while txs.len() <= max_count {
@@ -515,19 +507,20 @@ impl Spec for RbfChildPayForParent {
                 }])
                 .set_outputs(vec![output])
                 .build();
-            txs.push(child);
+            txs.push(node0.sign_payment_from_parents(child, &[parent]));
         }
         assert_eq!(txs.len(), max_count + 1);
         // send Tx chain
         for tx in txs[..=max_count - 1].iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         let clone_tx = txs[2].clone();
         // Set tx2 fee to a higher value, but not enough to pay for tx4
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(90))
             .build();
 
         let new_tx = clone_tx
@@ -539,23 +532,29 @@ impl Spec for RbfChildPayForParent {
             }])
             .set_outputs(vec![output2])
             .build();
+        let new_tx = node0.sign_payment(new_tx);
 
         let res = node0
             .rpc_client()
             .send_transaction_result(new_tx.data().into());
         assert!(res.is_err(), "tx2 should be rejected");
-        assert!(res
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("RBF rejected: Tx's current fee is 3000000000, expect it to >= 5000000363 to replace old txs"));
+        let actual = capacity_bytes!(10).as_u64();
+        let required = capacity_bytes!(20).as_u64()
+            + FeeRate(1500)
+                .fee(new_tx.data().serialized_size_in_block() as u64)
+                .as_u64();
+        let message = res.unwrap_err().to_string();
+        assert!(message.contains(&format!(
+            "RBF rejected: Tx's current fee is {actual}, expect it to >= {required} to replace old txs"
+        )), "{message}");
 
         // local submit tx RBF check failed, will be in conflicts pool
         assert_eq!(get_tx_pool_conflicts(node0), vec![new_tx.hash().into()]);
 
         // let's try a new transaction with new higher fee
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(45))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(75))
             .build();
         let new_tx_ok = clone_tx
             .as_advanced_builder()
@@ -566,10 +565,11 @@ impl Spec for RbfChildPayForParent {
             }])
             .set_outputs(vec![output2])
             .build();
+        let new_tx_ok = node0.sign_payment(new_tx_ok);
         let res = node0
             .rpc_client()
             .send_transaction_result(new_tx_ok.data().into());
-        assert!(res.is_ok());
+        assert!(res.is_ok(), "{res:?}");
 
         // replaced txs are in conflicts pool
         // tx2 tx3 tx4 is replaced
@@ -601,7 +601,7 @@ impl Spec for RbfContainInvalidCells {
         let txs = always_success_transactions(node0, &cells);
         for tx in txs.iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         let clone_tx = txs[2].clone();
@@ -612,7 +612,8 @@ impl Spec for RbfContainInvalidCells {
 
         // Set tx2 fee to a higher value
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
         let tx2 = clone_tx
             .as_advanced_builder()
@@ -624,6 +625,7 @@ impl Spec for RbfContainInvalidCells {
             .set_cell_deps(vec![cell])
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         let res = node0
             .rpc_client()
@@ -650,26 +652,13 @@ impl Spec for RbfRejectReplaceProposed {
 
         // build txs chain
         let tx0 = node0.new_transaction_spend_tip_cellbase();
-        let mut txs = vec![tx0];
         let max_count = 5;
-        while txs.len() <= max_count {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, tx0, max_count + 1);
         assert_eq!(txs.len(), max_count + 1);
         // send Tx chain
         for tx in txs[..=max_count - 1].iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         let proposed = node0.mine_with_blocking(|template| template.proposals.len() != max_count);
@@ -691,7 +680,8 @@ impl Spec for RbfRejectReplaceProposed {
         let clone_tx = txs[2].clone();
         // Set tx2 fee to a higher value
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         let tx1_hash = txs[2].hash();
@@ -699,12 +689,13 @@ impl Spec for RbfRejectReplaceProposed {
             .as_advanced_builder()
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         // begin to RBF
         let res = node0
             .rpc_client()
             .send_transaction_result(tx2.data().into());
-        assert!(res.is_ok());
+        assert!(res.is_ok(), "{res:?}");
 
         let old_tx_status = node0.rpc_client().get_transaction(tx1_hash).tx_status;
         assert_eq!(old_tx_status.status, Status::Rejected);
@@ -761,26 +752,13 @@ impl Spec for RbfReplaceProposedSuccess {
 
         // build txs chain
         let tx0 = node0.new_transaction_spend_tip_cellbase();
-        let mut txs = vec![tx0];
         let max_count = 5;
-        while txs.len() <= max_count {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, tx0, max_count + 1);
         assert_eq!(txs.len(), max_count + 1);
         // send Tx chain
         for tx in txs[..=max_count - 1].iter() {
             let ret = node0.rpc_client().send_transaction_result(tx.data().into());
-            assert!(ret.is_ok());
+            assert!(ret.is_ok(), "{ret:?}");
         }
 
         let proposed = node0.mine_with_blocking(|template| template.proposals.len() != max_count);
@@ -802,7 +780,8 @@ impl Spec for RbfReplaceProposedSuccess {
         let clone_tx = txs[2].clone();
         // Set tx2 fee to a higher value
         let output2 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(70))
+            .lock(node0.always_success_script())
+            .capacity(capacity_bytes!(80))
             .build();
 
         let tx1_hash = txs[2].hash();
@@ -810,12 +789,13 @@ impl Spec for RbfReplaceProposedSuccess {
             .as_advanced_builder()
             .set_outputs(vec![output2])
             .build();
+        let tx2 = node0.sign_payment(tx2);
 
         // begin to RBF
         let res = node0
             .rpc_client()
             .send_transaction_result(tx2.data().into());
-        assert!(res.is_ok());
+        assert!(res.is_ok(), "{res:?}");
 
         let old_tx_status = node0.rpc_client().get_transaction(tx1_hash).tx_status;
         assert_eq!(old_tx_status.status, Status::Rejected);
@@ -897,12 +877,16 @@ impl Spec for RbfConcurrency {
         ];
         for fee in fees.iter() {
             let tx2_temp = node0.new_transaction(tx_hash_0.clone());
-            let output = CellOutputBuilder::default().capacity(fee).build();
+            let output = CellOutputBuilder::default()
+                .lock(node0.always_success_script())
+                .capacity(fee)
+                .build();
 
             let tx2 = tx2_temp
                 .as_advanced_builder()
                 .set_outputs(vec![output])
                 .build();
+            let tx2 = node0.sign_payment(tx2);
             conflicts.push(tx2);
         }
 
@@ -949,298 +933,38 @@ impl Spec for RbfConcurrency {
 pub struct RbfCellDepsCheck;
 impl Spec for RbfCellDepsCheck {
     fn run(&self, nodes: &mut Vec<Node>) {
-        let node0 = &nodes[0];
+        let node = &nodes[0];
+        node.mine_until_out_bootstrap_period();
 
-        let initial_inputs = gen_spendable(node0, 2);
-        let input_a = &initial_inputs[0];
-        let input_c = &initial_inputs[1];
+        let original = node.new_transaction_spend_tip_cellbase();
+        node.submit_transaction(&original);
+        let input = original.inputs().get(0).unwrap().previous_output();
+        let replacement =
+            node.new_transaction_with_since_capacity(input.tx_hash(), 0, capacity_bytes!(80));
 
-        // Commit transaction root
-        let tx_a = {
-            let tx_a = always_success_transaction(node0, input_a);
-            node0.submit_transaction(&tx_a);
-            tx_a
-        };
-
-        #[allow(clippy::redundant_clone)]
-        let mut prev = tx_a.clone();
-        // Create transaction chain
-        for _i in 0..2 {
-            let input =
-                CellMetaBuilder::from_cell_output(prev.output(0).unwrap(), Default::default())
-                    .out_point(OutPoint::new(prev.hash(), 0))
-                    .build();
-            let cur = always_success_transaction(node0, &input);
-            let _ = node0.rpc_client().send_transaction(cur.data().into());
-            prev = cur.clone();
-        }
-
-        // Create a child transaction with celldep
-        let tx = always_success_transaction(node0, input_c);
-        let cell_dep_to_last = CellDepBuilder::default()
-            .dep_type(DepType::Code)
-            .out_point(OutPoint::new(prev.hash(), 0))
-            .build();
-        let tx_c = tx
+        let unsupported = replacement
             .as_advanced_builder()
-            .cell_dep(cell_dep_to_last.clone())
+            .cell_dep(CellDepBuilder::default().out_point(input).build())
             .build();
-        let res = node0
-            .rpc_client()
-            .send_transaction_result(tx_c.data().into());
-        assert!(res.is_ok());
-
-        // Create a new transaction for cell dep with high fee
-        let output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(80))
-            .build();
-        let new_tx = tx_a
-            .as_advanced_builder()
-            .set_outputs(vec![output])
-            .cell_dep(cell_dep_to_last)
-            .build();
-
-        let res = node0.submit_transaction_with_result(&new_tx);
-        assert!(
-            res.err()
-                .unwrap()
-                .to_string()
-                .contains("new Tx contains cell deps from conflicts")
+        assert_send_transaction_fail(node, &unsupported, "Malformed payment transaction");
+        assert_eq!(
+            node.get_transaction(original.hash()).status,
+            Status::Pending
         );
-        assert_eq!(get_tx_pool_conflicts(node0), vec![new_tx.hash().into()]);
+        assert!(get_tx_pool_conflicts(node).is_empty());
+
+        node.submit_transaction(&replacement);
+        assert_eq!(
+            node.get_transaction(original.hash()).status,
+            Status::Rejected
+        );
+        assert_eq!(
+            node.get_transaction(replacement.hash()).status,
+            Status::Pending
+        );
     }
 
     fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
-        config.tx_pool.min_rbf_rate = kryvon_types::core::FeeRate(1500);
-    }
-}
-
-pub struct RbfCyclingAttack;
-impl Spec for RbfCyclingAttack {
-    fn run(&self, nodes: &mut Vec<Node>) {
-        let node0 = &nodes[0];
-
-        let initial_inputs = gen_spendable(node0, 3);
-        let input_a = &initial_inputs[0];
-        let input_b = &initial_inputs[1];
-        let input_c = &initial_inputs[2];
-
-        let input_c: CellInput = CellInput::new_builder()
-            .previous_output(input_c.out_point.clone())
-            .build();
-
-        // Commit transaction root
-        let tx_a = {
-            let tx_a = always_success_transaction(node0, input_a);
-            node0.submit_transaction(&tx_a);
-            tx_a
-        };
-
-        let tx_b = {
-            let tx_b = always_success_transaction(node0, input_b);
-            node0.submit_transaction(&tx_b);
-            tx_b
-        };
-
-        let mut prev = tx_a.clone();
-        // Create transaction chain,  A0 -> A1 -> A2
-        let mut txs_chain_a = vec![tx_a];
-        for _i in 0..2 {
-            let input =
-                CellMetaBuilder::from_cell_output(prev.output(0).unwrap(), Default::default())
-                    .out_point(OutPoint::new(prev.hash(), 0))
-                    .build();
-            let cur = always_success_transaction(node0, &input);
-            txs_chain_a.push(cur.clone());
-            let _ = node0.rpc_client().send_transaction(cur.data().into());
-            prev = cur.clone();
-        }
-
-        // Create transaction chain,  B0 -> B1
-        let mut txs_chain_b = vec![tx_b.clone()];
-        let mut prev = tx_b;
-        for _i in 0..1 {
-            let input =
-                CellMetaBuilder::from_cell_output(prev.output(0).unwrap(), Default::default())
-                    .out_point(OutPoint::new(prev.hash(), 0))
-                    .build();
-            let cur = always_success_transaction(node0, &input);
-            txs_chain_b.push(cur.clone());
-            let _ = node0.rpc_client().send_transaction(cur.data().into());
-            prev = cur.clone();
-        }
-        let tx_b1 = txs_chain_b[1].clone();
-        eprintln!("tx_b1 {:?}", tx_b1.proposal_short_id());
-
-        // Create a child transaction consume B0 and A1
-        // A0 ---> A1 ---> A2
-        //         |
-        //   ----------> B2
-        //  |
-        // B0 ---> B1
-        let tx_a1 = &txs_chain_a[1];
-        let tx_b0 = &txs_chain_b[0];
-
-        let input_a1: CellInput = CellInput::new_builder()
-            .previous_output(OutPoint::new(tx_a1.hash(), 0))
-            .build();
-        let input_b0 = CellInput::new_builder()
-            .previous_output(OutPoint::new(tx_b0.hash(), 0))
-            .build();
-
-        let tx_b2_output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(200))
-            .build();
-        let tx_b2 = tx_a1
-            .as_advanced_builder()
-            .set_inputs(vec![input_a1, input_b0])
-            .set_outputs(vec![tx_b2_output])
-            .build();
-        let res = node0.rpc_client().send_transaction(tx_b2.data().into());
-        eprintln!("tx_b2 {:?}", res);
-
-        // after A2 and B1 is replaced by B2
-        // A0 ---> A1
-        //         |
-        //   ----------> B2
-        //  |
-        // B0
-        let res = node0.rpc_client().get_transaction(tx_b2.hash());
-        assert_eq!(res.tx_status.status, Status::Pending);
-        let res = node0.rpc_client().get_transaction(txs_chain_a[2].hash());
-        assert_eq!(res.tx_status.status, Status::Rejected);
-        let res = node0.rpc_client().get_transaction(txs_chain_b[1].hash());
-        assert_eq!(res.tx_status.status, Status::Rejected);
-
-        // tx_b1 is still rejected
-        let res = node0.rpc_client().get_transaction(tx_b1.hash());
-        assert_eq!(res.tx_status.status, Status::Rejected);
-
-        // Create a new transaction A3 consume A1, it will replace B2
-        let input_a1 = CellInput::new_builder()
-            .previous_output(OutPoint::new(tx_a1.hash(), 0))
-            .build();
-        let tx_a3_output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(100))
-            .build();
-        let tx_a3 = tx_a1
-            .as_advanced_builder()
-            .set_inputs(vec![input_a1, input_c])
-            .set_outputs(vec![tx_a3_output])
-            .build();
-        let _res = node0.rpc_client().send_transaction(tx_a3.data().into());
-
-        // now result is:
-        // A0 ---> A1 -> A3
-        //
-        // B0 -> B1  (B1 is recovered back)
-        //
-        let res = node0.rpc_client().get_transaction(tx_a3.hash());
-        assert_eq!(res.tx_status.status, Status::Pending);
-        let res = node0.rpc_client().get_transaction(tx_b2.hash());
-        assert_eq!(res.tx_status.status, Status::Rejected);
-        eprintln!("tx_b1 {:?}", tx_b1.proposal_short_id());
-
-        // B1 is expected by recovered back
-        let res = node0.rpc_client().get_transaction(tx_b1.hash());
-        assert_eq!(res.tx_status.status, Status::Pending);
-    }
-
-    fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
-        config.tx_pool.min_rbf_rate = kryvon_types::core::FeeRate(1500);
-    }
-}
-
-fn run_spec_send_conflict_relay(nodes: &mut [Node]) {
-    let node0 = &nodes[0];
-    let node1 = &nodes[1];
-
-    node1.mine_until_out_bootstrap_period();
-    node0.connect(node1);
-    info!("Generate large cycles tx");
-
-    node0.new_block_with_blocking(|template| template.number.value() != 13);
-    let tx_hash_0 = node0.generate_transaction();
-    info!("Generate 2 txs with same input");
-    let tx1 = node0.new_transaction(tx_hash_0.clone());
-
-    let output = CellOutputBuilder::default()
-        .capacity(capacity_bytes!(90))
-        .build();
-
-    let tx1 = tx1.as_advanced_builder().set_outputs(vec![output]).build();
-    node0.rpc_client().send_transaction(tx1.data().into());
-
-    let result = wait_until(60, || {
-        node1.get_tip_block_number() == node0.get_tip_block_number()
-    });
-    assert!(result, "node0 can't sync with node1");
-
-    let result = wait_until(60, || {
-        node1
-            .rpc_client()
-            .get_transaction(tx1.hash())
-            .transaction
-            .is_some()
-    });
-    assert!(result, "Node0 should accept tx");
-    // node0 remove tx1 from tx_pool
-    node0.remove_transaction(tx1.hash());
-
-    // a new tx with same input and lower fee
-    // node0 will accept it and node1 will reject it and put it in conflicts pool
-    let tx2_temp = node0.new_transaction(tx_hash_0);
-    let output = CellOutputBuilder::default()
-        .capacity(capacity_bytes!(95))
-        .build();
-
-    let tx2 = tx2_temp
-        .as_advanced_builder()
-        .set_outputs(vec![output])
-        .build();
-    let res = node0
-        .rpc_client()
-        .send_transaction_result(tx2.data().into());
-    assert!(res.is_ok(), "tx2 should be accepted by node0");
-
-    let _ = wait_until(60, || {
-        node1.get_tip_block_number() == node0.get_tip_block_number()
-    });
-
-    let _result = wait_until(60, || get_tx_pool_conflicts(node1).len() == 1);
-
-    let res = node1.get_transaction(tx2.hash());
-    assert_eq!(res.status, Status::Rejected);
-    let res = node1.get_transaction(tx1.hash());
-    assert_eq!(res.status, Status::Pending);
-    assert_eq!(get_tx_pool_conflicts(node1), vec![tx2.hash().into()]);
-}
-
-pub struct SendConflictTxToRelay;
-impl Spec for SendConflictTxToRelay {
-    crate::setup!(num_nodes: 2, retry_failed: 5);
-
-    fn run(&self, nodes: &mut Vec<Node>) {
-        run_spec_send_conflict_relay(nodes);
-    }
-
-    fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
-        config.network.connect_outbound_interval_secs = 0;
-        config.tx_pool.min_fee_rate = kryvon_types::core::FeeRate(1500);
-    }
-}
-
-pub struct SendConflictTxToRelayRBF;
-impl Spec for SendConflictTxToRelayRBF {
-    crate::setup!(num_nodes: 2, retry_failed: 5);
-
-    fn run(&self, nodes: &mut Vec<Node>) {
-        run_spec_send_conflict_relay(nodes);
-    }
-
-    fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
-        config.network.connect_outbound_interval_secs = 0;
-        config.tx_pool.min_fee_rate = kryvon_types::core::FeeRate(1000);
-        config.tx_pool.min_rbf_rate = kryvon_types::core::FeeRate(1500);
+        config.tx_pool.min_rbf_rate = FeeRate(1500);
     }
 }

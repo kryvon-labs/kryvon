@@ -1,12 +1,9 @@
 use crate::node::{connect_all, waiting_for_sync};
 use crate::util::mining::out_ibd_mode;
+use crate::util::transaction::payment_chain;
 use crate::utils::sleep;
 use crate::{Node, Spec};
 use kryvon_types::core::FeeRate;
-use kryvon_types::{
-    packed::{CellInput, OutPoint},
-    prelude::*,
-};
 
 const COUNT: usize = 10;
 
@@ -25,20 +22,7 @@ impl Spec for TxsRelayOrder {
         node0.mine_until_out_bootstrap_period();
         waiting_for_sync(nodes);
         // build chain txs
-        let mut txs = vec![node0.new_transaction_spend_tip_cellbase()];
-        while txs.len() < COUNT {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, node0.new_transaction_spend_tip_cellbase(), COUNT);
         // submit all txs
         for tx in txs.iter() {
             node0.rpc_client().send_transaction(tx.data().into());

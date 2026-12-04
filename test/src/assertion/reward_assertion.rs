@@ -84,7 +84,8 @@ impl RewardChecker {
             })
             .sum();
         let proposed_fee: u64 = block
-            .union_proposal_ids_iter()
+            .union_proposal_ids()
+            .into_iter()
             .map(|pid| {
                 self.proposals_fee
                     .get(&pid)
@@ -129,7 +130,7 @@ impl RewardChecker {
     }
 
     fn remove_committed_proposals(&mut self, block: &BlockView) {
-        block.union_proposal_ids_iter().for_each(|pid| {
+        block.union_proposal_ids().into_iter().for_each(|pid| {
             self.proposals_fee.remove(&pid);
         });
     }

@@ -12,7 +12,7 @@ use p2p::{
     multiaddr::{Multiaddr, Protocol},
     service::TargetProtocol,
     traits::ServiceProtocol,
-    utils::{ is_reachable, multiaddr_to_socketaddr},
+    utils::{is_reachable, multiaddr_to_socketaddr},
 };
 
 mod protocol;

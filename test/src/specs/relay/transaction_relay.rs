@@ -5,12 +5,13 @@ use crate::util::transaction::{always_success_transaction, always_success_transa
 use crate::utils::{build_relay_tx_hashes, build_relay_txs, sleep, wait_until};
 use crate::{Net, Node, Spec};
 use kryvon_constant::sync::RETRY_ASK_TX_TIMEOUT_INCREASE;
+use kryvon_crypto::transaction::SQISIGN_VERIFY_CYCLES;
 use kryvon_jsonrpc_types::Status;
 use kryvon_logger::info;
 use kryvon_network::SupportProtocols;
 use kryvon_types::{
     core::{Capacity, TransactionBuilder, capacity_bytes},
-    packed::{CellOutputBuilder, GetRelayTransactions, RelayMessage},
+    packed::{GetRelayTransactions, RelayMessage},
     prelude::*,
 };
 
@@ -34,7 +35,8 @@ impl Spec for TransactionRelayBasic {
 
         let relayed = wait_until(60, || {
             nodes.iter().all(|node| {
-                node.rpc_client().get_transaction(hash.clone()).cycles == Some(537.into())
+                node.rpc_client().get_transaction(hash.clone()).cycles
+                    == Some(SQISIGN_VERIFY_CYCLES.into())
             })
         });
         if !relayed {
@@ -54,48 +56,24 @@ impl Spec for TransactionRelayBasic {
 }
 
 fn wait_relay_protocols_connected(nodes: &[Node]) {
-    for (node_index, node) in nodes.iter().enumerate() {
-        for (peer_index, peer) in nodes.iter().enumerate() {
-            if node_index != peer_index {
-                wait_relay_protocol_connected(node, peer);
-            }
-        }
-    }
-}
-
-fn wait_relay_protocol_connected(node: &Node, peer: &Node) {
-    let connected = wait_until(10, || relay_protocol_connected(node, peer));
-    if !connected {
-        let peers = node
-            .rpc_client()
-            .get_peers()
-            .into_iter()
-            .map(|remote_node| {
-                let protocol_ids = remote_node
-                    .protocols
-                    .into_iter()
-                    .map(|protocol| protocol.id.value())
-                    .collect::<Vec<_>>();
-                (remote_node.node_id, protocol_ids)
+    let relay = SupportProtocols::RelayV3.protocol_id().value() as u64;
+    assert!(
+        wait_until(10, || {
+            nodes.iter().all(|node| {
+                node.rpc_client()
+                    .get_peers()
+                    .iter()
+                    .filter(|peer| {
+                        peer.protocols
+                            .iter()
+                            .any(|protocol| protocol.id.value() == relay)
+                    })
+                    .count()
+                    == nodes.len() - 1
             })
-            .collect::<Vec<_>>();
-        panic!(
-            "RelayV3 protocol should be active from node {} to peer {}, peers: {peers:?}",
-            node.node_id(),
-            peer.node_id(),
-        );
-    }
-}
-
-fn relay_protocol_connected(node: &Node, peer: &Node) -> bool {
-    let relay_protocol_id = SupportProtocols::RelayV3.protocol_id().value() as u64;
-    node.rpc_client().get_peers().iter().any(|remote_node| {
-        remote_node.node_id == peer.node_id()
-            && remote_node
-                .protocols
-                .iter()
-                .any(|protocol| protocol.id.value() == relay_protocol_id)
-    })
+        }),
+        "RelayV3 should be active across all direct connections"
+    );
 }
 
 pub struct TransactionRelayMultiple;
@@ -259,7 +237,7 @@ impl Spec for TransactionRelayEmptyPeers {
         let node1 = &nodes[1];
 
         let cells = gen_spendable(node0, 1);
-        let transaction = always_success_transaction(node1, &cells[0]);
+        let transaction = always_success_transaction(node0, &cells[0]);
 
         // Connect to node1 and then disconnect
         node0.connect(node1);
@@ -300,15 +278,7 @@ impl Spec for TransactionRelayConflict {
         let tx_hash_0 = node0.generate_transaction();
         info!("Generate 2 txs with same input");
         let tx1 = node0.new_transaction(tx_hash_0.clone());
-        let tx2_temp = node0.new_transaction(tx_hash_0);
-        let output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(80))
-            .build();
-
-        let tx2 = tx2_temp
-            .as_advanced_builder()
-            .set_outputs(vec![output])
-            .build();
+        let tx2 = node0.new_transaction_with_since_capacity(tx_hash_0, 0, capacity_bytes!(80));
         node0.rpc_client().send_transaction(tx1.data().into());
         sleep(6);
 

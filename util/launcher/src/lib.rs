@@ -24,12 +24,11 @@ use kryvon_shared::{ChainServicesBuilder, Shared};
 use kryvon_store::ChainDB;
 use kryvon_sync::{BlockFilter, NetTimeProtocol, Relayer, SyncShared, Synchronizer};
 use kryvon_tx_pool::service::TxVerificationResult;
+use kryvon_types::prelude::*;
 use kryvon_verification::GenesisVerifier;
 use kryvon_verification_traits::Verifier;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
-use kryvon_types::prelude::*;
-
 
 /// Kryvon launcher is helps to launch kryvon node.
 pub struct Launcher {
@@ -73,10 +72,15 @@ impl Launcher {
             }
 
             let output = kryvon_types::packed::CellOutput::new_builder()
-                .lock(kryvon_types::packed::Script::new_builder()
-                    .code_hash(block_assembler.code_hash.clone())
-                    .hash_type(kryvon_types::core::ScriptHashType::from(block_assembler.hash_type))
-                    .args(block_assembler.args.clone()).build())
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(block_assembler.code_hash.clone())
+                        .hash_type(kryvon_types::core::ScriptHashType::from(
+                            block_assembler.hash_type,
+                        ))
+                        .args(block_assembler.args.clone())
+                        .build(),
+                )
                 .build();
             if kryvon_crypto::transaction::validate_payment_output(&output).is_ok() {
                 if block_assembler.use_binary_version_as_message_prefix {

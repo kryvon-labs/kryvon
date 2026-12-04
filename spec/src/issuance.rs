@@ -15,10 +15,13 @@ pub const MAX_SUPPLY: u64 = PREMINE + MINEABLE_SUPPLY;
 
 /// Subsidy earned at chain height `height`, independently of epoch length.
 pub fn block_subsidy(height: BlockNumber) -> Capacity {
-    Capacity::shannons(height.checked_sub(1)
-        .and_then(|h| u32::try_from(h / HALVING_INTERVAL).ok())
-        .and_then(|era| INITIAL_BLOCK_REWARD.checked_shr(era))
-        .unwrap_or(0))
+    Capacity::shannons(
+        height
+            .checked_sub(1)
+            .and_then(|h| u32::try_from(h / HALVING_INTERVAL).ok())
+            .and_then(|era| INITIAL_BLOCK_REWARD.checked_shr(era))
+            .unwrap_or(0),
+    )
 }
 
 /// Total earned issuance, including subsidies awaiting delayed payout.
@@ -26,9 +29,12 @@ pub fn total_issued(mut height: BlockNumber) -> CapacityResult<Capacity> {
     let mut total = Capacity::shannons(PREMINE);
     for era in 0..INITIAL_BLOCK_REWARD.ilog2() + 1 {
         let blocks = height.min(HALVING_INTERVAL);
-        total = total.safe_add(Capacity::shannons(INITIAL_BLOCK_REWARD >> era).safe_mul(blocks)?)?;
+        total =
+            total.safe_add(Capacity::shannons(INITIAL_BLOCK_REWARD >> era).safe_mul(blocks)?)?;
         height -= blocks;
-        if height == 0 { break; }
+        if height == 0 {
+            break;
+        }
     }
     Ok(total)
 }
@@ -50,7 +56,9 @@ mod tests {
             assert_eq!(block_subsidy(end).as_u64(), reward);
             assert_eq!(total_issued(start - 1).unwrap().as_u64(), cumulative);
             assert_eq!(total_issued(start).unwrap().as_u64(), cumulative + reward);
-            cumulative = cumulative.checked_add(reward.checked_mul(HALVING_INTERVAL).unwrap()).unwrap();
+            cumulative = cumulative
+                .checked_add(reward.checked_mul(HALVING_INTERVAL).unwrap())
+                .unwrap();
             assert_eq!(total_issued(end).unwrap().as_u64(), cumulative);
         }
         assert_eq!(cumulative, 29_805_599_974_771_200);
@@ -72,9 +80,16 @@ mod tests {
             let before = total_issued(height).unwrap();
             assert!(before.as_u64() <= MAX_SUPPLY);
             if let Some(next) = height.checked_add(1) {
-                assert_eq!(before.safe_add(block_subsidy(next)).unwrap(), total_issued(next).unwrap());
+                assert_eq!(
+                    before.safe_add(block_subsidy(next)).unwrap(),
+                    total_issued(next).unwrap()
+                );
             }
         }
-        assert!(Capacity::shannons(u64::MAX).safe_add(Capacity::one()).is_err());
+        assert!(
+            Capacity::shannons(u64::MAX)
+                .safe_add(Capacity::one())
+                .is_err()
+        );
     }
 }

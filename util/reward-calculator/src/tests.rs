@@ -130,47 +130,113 @@ fn test_proposal_reward() {
         .build();
 
     let tx1 = TransactionBuilder::default()
-        .input(kryvon_types::packed::CellInput::new(kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([1; 32]), 0), 0))
-        .output(kryvon_types::packed::CellOutput::new_builder()
-            .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
-            .lock(kryvon_types::packed::Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-                .args(kryvon_types::bytes::Bytes::from(vec![0;32])).build()).build())
-        .output_data(kryvon_types::bytes::Bytes::new()).build();
+        .input(kryvon_types::packed::CellInput::new(
+            kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([1; 32]), 0),
+            0,
+        ))
+        .output(
+            kryvon_types::packed::CellOutput::new_builder()
+                .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(kryvon_types::bytes::Bytes::from(vec![0; 32]))
+                        .build(),
+                )
+                .build(),
+        )
+        .output_data(kryvon_types::bytes::Bytes::new())
+        .build();
     let tx2 = TransactionBuilder::default()
-        .input(kryvon_types::packed::CellInput::new(kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([2; 32]), 0), 0))
-        .output(kryvon_types::packed::CellOutput::new_builder()
-            .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
-            .lock(kryvon_types::packed::Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-                .args(kryvon_types::bytes::Bytes::from(vec![0;32])).build()).build())
-        .output_data(kryvon_types::bytes::Bytes::new()).build();
+        .input(kryvon_types::packed::CellInput::new(
+            kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([2; 32]), 0),
+            0,
+        ))
+        .output(
+            kryvon_types::packed::CellOutput::new_builder()
+                .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(kryvon_types::bytes::Bytes::from(vec![0; 32]))
+                        .build(),
+                )
+                .build(),
+        )
+        .output_data(kryvon_types::bytes::Bytes::new())
+        .build();
     let tx3 = TransactionBuilder::default()
-        .input(kryvon_types::packed::CellInput::new(kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([3; 32]), 0), 0))
-        .output(kryvon_types::packed::CellOutput::new_builder()
-            .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
-            .lock(kryvon_types::packed::Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-                .args(kryvon_types::bytes::Bytes::from(vec![0;32])).build()).build())
-        .output_data(kryvon_types::bytes::Bytes::new()).build();
+        .input(kryvon_types::packed::CellInput::new(
+            kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([3; 32]), 0),
+            0,
+        ))
+        .output(
+            kryvon_types::packed::CellOutput::new_builder()
+                .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(kryvon_types::bytes::Bytes::from(vec![0; 32]))
+                        .build(),
+                )
+                .build(),
+        )
+        .output_data(kryvon_types::bytes::Bytes::new())
+        .build();
     let tx4 = TransactionBuilder::default()
-        .input(kryvon_types::packed::CellInput::new(kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([4; 32]), 0), 0))
-        .output(kryvon_types::packed::CellOutput::new_builder()
-            .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
-            .lock(kryvon_types::packed::Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-                .args(kryvon_types::bytes::Bytes::from(vec![0;32])).build()).build())
-        .output_data(kryvon_types::bytes::Bytes::new()).build();
+        .input(kryvon_types::packed::CellInput::new(
+            kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([4; 32]), 0),
+            0,
+        ))
+        .output(
+            kryvon_types::packed::CellOutput::new_builder()
+                .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(kryvon_types::bytes::Bytes::from(vec![0; 32]))
+                        .build(),
+                )
+                .build(),
+        )
+        .output_data(kryvon_types::bytes::Bytes::new())
+        .build();
     let tx5 = TransactionBuilder::default()
-        .input(kryvon_types::packed::CellInput::new(kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([5; 32]), 0), 0))
-        .output(kryvon_types::packed::CellOutput::new_builder()
-            .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
-            .lock(kryvon_types::packed::Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-                .args(kryvon_types::bytes::Bytes::from(vec![0;32])).build()).build())
-        .output_data(kryvon_types::bytes::Bytes::new()).build();
+        .input(kryvon_types::packed::CellInput::new(
+            kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([5; 32]), 0),
+            0,
+        ))
+        .output(
+            kryvon_types::packed::CellOutput::new_builder()
+                .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(kryvon_types::bytes::Bytes::from(vec![0; 32]))
+                        .build(),
+                )
+                .build(),
+        )
+        .output_data(kryvon_types::bytes::Bytes::new())
+        .build();
     let tx6 = TransactionBuilder::default()
-        .input(kryvon_types::packed::CellInput::new(kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([6; 32]), 0), 0))
-        .output(kryvon_types::packed::CellOutput::new_builder()
-            .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
-            .lock(kryvon_types::packed::Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-                .args(kryvon_types::bytes::Bytes::from(vec![0;32])).build()).build())
-        .output_data(kryvon_types::bytes::Bytes::new()).build();
+        .input(kryvon_types::packed::CellInput::new(
+            kryvon_types::packed::OutPoint::new(kryvon_types::packed::Byte32::new([6; 32]), 0),
+            0,
+        ))
+        .output(
+            kryvon_types::packed::CellOutput::new_builder()
+                .capacity(kryvon_types::core::Capacity::shannons(1_000_000_000))
+                .lock(
+                    kryvon_types::packed::Script::new_builder()
+                        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(kryvon_types::bytes::Bytes::from(vec![0; 32]))
+                        .build(),
+                )
+                .build(),
+        )
+        .output_data(kryvon_types::bytes::Bytes::new())
+        .build();
 
     let p1 = tx1.proposal_short_id();
     let p2 = tx2.proposal_short_id();
@@ -237,7 +303,11 @@ fn test_proposal_reward() {
                 .build(),
         )
         .proposal(p4)
-        .transaction(TransactionBuilder::default().input(kryvon_types::packed::CellInput::new_cellbase_input(0)).build())
+        .transaction(
+            TransactionBuilder::default()
+                .input(kryvon_types::packed::CellInput::new_cellbase_input(0))
+                .build(),
+        )
         .transactions(vec![tx1, tx2, tx3])
         .build();
 
@@ -249,7 +319,11 @@ fn test_proposal_reward() {
                 .parent_hash(block_14.hash())
                 .build(),
         )
-        .transaction(TransactionBuilder::default().input(kryvon_types::packed::CellInput::new_cellbase_input(0)).build())
+        .transaction(
+            TransactionBuilder::default()
+                .input(kryvon_types::packed::CellInput::new_cellbase_input(0))
+                .build(),
+        )
         .transaction(tx4)
         .build();
     let block_16 = BlockBuilder::default()
@@ -278,7 +352,11 @@ fn test_proposal_reward() {
                 .parent_hash(block_17.hash())
                 .build(),
         )
-        .transaction(TransactionBuilder::default().input(kryvon_types::packed::CellInput::new_cellbase_input(0)).build())
+        .transaction(
+            TransactionBuilder::default()
+                .input(kryvon_types::packed::CellInput::new_cellbase_input(0))
+                .build(),
+        )
         .transactions(vec![tx5, tx6])
         .build();
 
@@ -360,32 +438,72 @@ fn test_proposal_reward() {
 
 #[test]
 fn delayed_rewards_use_earning_height_through_halvings_and_subsidy_end() {
-    use kryvon_types::{core::{BlockReward, Capacity, BlockExt, ScriptHashType}, packed::{CellInput, Script}, prelude::*, bytes::Bytes};
+    use kryvon_types::{
+        bytes::Bytes,
+        core::{BlockExt, BlockReward, Capacity, ScriptHashType},
+        packed::{CellInput, Script},
+        prelude::*,
+    };
     let tmp_dir = TempDir::new().unwrap();
     let store = ChainDB::new(RocksDB::open_in(&tmp_dir, COLUMNS), Default::default());
     let consensus = Consensus::default();
-    let lock = Script::new_builder().code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
-        .hash_type(ScriptHashType::Data).args(Bytes::from(vec![3; 32])).build();
-    for (height, expected) in [(0,0),(1,8_500_000_000),(1_576_800,8_500_000_000),
-        (1_576_801,4_250_000_000),(6_307_200,1_062_500_000),(6_307_201,531_250_000),
-        (52_034_400,1),(52_034_401,0)] {
-        let earning = BlockBuilder::default().number(height)
+    let lock = Script::new_builder()
+        .code_hash(kryvon_types::core::SQISIGN_LOCK_CODE_HASH)
+        .hash_type(ScriptHashType::Data)
+        .args(Bytes::from(vec![3; 32]))
+        .build();
+    for (height, expected) in [
+        (0, 0),
+        (1, 8_500_000_000),
+        (1_576_800, 8_500_000_000),
+        (1_576_801, 4_250_000_000),
+        (6_307_200, 1_062_500_000),
+        (6_307_201, 531_250_000),
+        (52_034_400, 1),
+        (52_034_401, 0),
+    ] {
+        let earning = BlockBuilder::default()
+            .number(height)
             .epoch(EpochNumberWithFraction::new_unchecked(0, 0, 1))
-            .transaction(TransactionBuilder::default().input(CellInput::new_cellbase_input(height))
-                .witness(lock.clone().into_witness()).build()).build();
-        let parent = BlockBuilder::default().number(height + 10)
-            .epoch(EpochNumberWithFraction::new_unchecked(1, 0, 1)).build();
+            .transaction(
+                TransactionBuilder::default()
+                    .input(CellInput::new_cellbase_input(height))
+                    .witness(lock.clone().into_witness())
+                    .build(),
+            )
+            .build();
+        let parent = BlockBuilder::default()
+            .number(height + 10)
+            .epoch(EpochNumberWithFraction::new_unchecked(1, 0, 1))
+            .build();
         let txn = store.begin_transaction();
-        txn.insert_block(&earning).unwrap(); txn.attach_block(&earning).unwrap();
-        txn.insert_block_ext(&earning.hash(), &BlockExt::default()).unwrap();
-        txn.insert_block(&parent).unwrap(); txn.attach_block(&parent).unwrap(); txn.commit().unwrap();
+        txn.insert_block(&earning).unwrap();
+        txn.attach_block(&earning).unwrap();
+        txn.insert_block_ext(&earning.hash(), &BlockExt::default())
+            .unwrap();
+        txn.insert_block(&parent).unwrap();
+        txn.attach_block(&parent).unwrap();
+        txn.commit().unwrap();
         let calculator = RewardCalculator::new(&consensus, &store);
-        for (recipient, reward) in [calculator.block_reward_to_finalize(&parent.header()).unwrap(),
-            calculator.block_reward_for_target(&earning.header()).unwrap()] {
+        for (recipient, reward) in [
+            calculator
+                .block_reward_to_finalize(&parent.header())
+                .unwrap(),
+            calculator
+                .block_reward_for_target(&earning.header())
+                .unwrap(),
+        ] {
             assert_eq!(recipient, lock);
-            let BlockReward { total, primary, tx_fee, proposal_reward } = reward;
-            assert_eq!(total.as_u64(), expected); assert_eq!(primary.as_u64(), expected);
-            assert_eq!(tx_fee, Capacity::zero()); assert_eq!(proposal_reward, Capacity::zero());
+            let BlockReward {
+                total,
+                primary,
+                tx_fee,
+                proposal_reward,
+            } = reward;
+            assert_eq!(total.as_u64(), expected);
+            assert_eq!(primary.as_u64(), expected);
+            assert_eq!(tx_fee, Capacity::zero());
+            assert_eq!(proposal_reward, Capacity::zero());
         }
     }
 }
@@ -396,9 +514,17 @@ fn reward_finalization_rejects_height_overflow() {
     let tmp_dir = TempDir::new().unwrap();
     let store = ChainDB::new(RocksDB::open_in(&tmp_dir, COLUMNS), Default::default());
     let consensus = Consensus::default();
-    let header = HeaderBuilder::default().number(u64::MAX)
-        .epoch(EpochNumberWithFraction::new_unchecked(0, 0, 1)).build();
+    let header = HeaderBuilder::default()
+        .number(u64::MAX)
+        .epoch(EpochNumberWithFraction::new_unchecked(0, 0, 1))
+        .build();
     let calculator = RewardCalculator::new(&consensus, &store);
-    assert_eq!(calculator.block_reward_to_finalize(&header).unwrap_err(), CapacityError::Overflow);
-    assert_eq!(calculator.block_reward_for_target(&header).unwrap_err(), CapacityError::Overflow);
+    assert_eq!(
+        calculator.block_reward_to_finalize(&header).unwrap_err(),
+        CapacityError::Overflow
+    );
+    assert_eq!(
+        calculator.block_reward_for_target(&header).unwrap_err(),
+        CapacityError::Overflow
+    );
 }

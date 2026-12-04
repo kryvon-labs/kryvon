@@ -20,8 +20,8 @@ use kryvon_types::{
     H256, U128,
     bytes::Bytes,
     core::{
-        BlockBuilder, BlockNumber, BlockView, Capacity, Cycle,
-        EpochNumberWithFraction, ScriptHashType, TransactionBuilder,
+        BlockBuilder, BlockNumber, BlockView, Capacity, Cycle, EpochNumberWithFraction,
+        ScriptHashType, TransactionBuilder,
     },
     packed,
     prelude::*,
@@ -34,13 +34,12 @@ use std::sync::Arc;
 pub use error::SpecError;
 
 pub mod consensus;
-pub mod issuance;
 mod error;
 mod genesis;
+pub mod issuance;
 
 #[cfg(test)]
 mod tests;
-
 
 /// The KRYVON block chain specification
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -64,12 +63,9 @@ pub struct ChainSpec {
 pub mod default_params {
     use crate::consensus::{
         CELLBASE_MATURITY, DEFAULT_EPOCH_DURATION_TARGET, DEFAULT_ORPHAN_RATE_TARGET,
-        GENESIS_EPOCH_LENGTH, MAX_BLOCK_BYTES, MAX_BLOCK_CYCLES,
-        MAX_BLOCK_PROPOSALS_LIMIT,
+        GENESIS_EPOCH_LENGTH, MAX_BLOCK_BYTES, MAX_BLOCK_CYCLES, MAX_BLOCK_PROPOSALS_LIMIT,
     };
-    use kryvon_types::core::{Cycle};
-
-
+    use kryvon_types::core::Cycle;
 
     /// The default max_block_cycles
     ///
@@ -91,7 +87,6 @@ pub mod default_params {
     pub fn cellbase_maturity() -> u64 {
         CELLBASE_MATURITY.full_value()
     }
-
 
     /// The default epoch_duration
     ///
@@ -176,8 +171,6 @@ pub struct Params {
 }
 
 impl Params {
-
-
     /// Return the `max_block_cycles`, otherwise if None, returns the default value
     pub fn max_block_cycles(&self) -> Cycle {
         self.max_block_cycles
@@ -195,7 +188,6 @@ impl Params {
         self.cellbase_maturity
             .unwrap_or_else(default_params::cellbase_maturity)
     }
-
 
     /// Return the `permanent_difficulty_in_dummy`, otherwise if None, returns the default value
     pub fn permanent_difficulty_in_dummy(&self) -> bool {
@@ -434,4 +426,3 @@ pub(crate) fn build_type_id_script(input: &packed::CellInput, output_index: u64)
         .args(script_arg)
         .build()
 }
-

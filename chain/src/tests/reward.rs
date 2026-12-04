@@ -76,8 +76,6 @@ pub(crate) fn gen_block(
     let mut txs = vec![cellbase];
     txs.extend_from_slice(&transactions);
 
-
-
     let epoch = shared
         .consensus()
         .next_epoch_ext(parent_header, &shared.store().borrow_as_data_loader())
@@ -90,7 +88,6 @@ pub(crate) fn gen_block(
         .number(number)
         .compact_target(epoch.compact_target())
         .epoch(epoch.number_with_fraction(number))
-        
         .transactions(txs)
         .uncles(uncles)
         .proposals(proposals)
@@ -101,7 +98,11 @@ pub(crate) fn gen_block(
     block
 }
 
-fn create_transaction(parent: &TransactionView, index: u32, genesis_hash: &Byte32) -> TransactionView {
+fn create_transaction(
+    parent: &TransactionView,
+    index: u32,
+    genesis_hash: &Byte32,
+) -> TransactionView {
     let (_, _, always_success_script) = always_success_cell();
     let input = parent.output(index as usize).expect("parent output");
     let input_cap = Capacity::from(input.capacity());
@@ -118,7 +119,9 @@ fn create_transaction(parent: &TransactionView, index: u32, genesis_hash: &Byte3
     let inputs = packed::ResolvedInputVec::new_builder()
         .push(packed::ResolvedInput::new_builder().output(input).build())
         .build();
-    sign_payment(&tx.data(), &inputs, genesis_hash).unwrap().into_view()
+    sign_payment(&tx.data(), &inputs, genesis_hash)
+        .unwrap()
+        .into_view()
 }
 
 #[test]
@@ -136,13 +139,10 @@ fn finalize_reward() {
         .output_data(Bytes::new())
         .build();
 
-
-
     let genesis_block = BlockBuilder::default()
         .transaction(always_success_tx)
         .transaction(tx.clone())
         .compact_target(DIFF_TWO)
-        
         .build();
 
     let consensus = ConsensusBuilder::default()

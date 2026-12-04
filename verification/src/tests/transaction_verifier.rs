@@ -1,6 +1,6 @@
 use super::super::transaction_verifier::{
-    CapacityVerifier, DuplicateDepsVerifier, EmptyVerifier,
-    MaturityVerifier, OutputsDataVerifier, Since, SinceVerifier, SizeVerifier, VersionVerifier,
+    CapacityVerifier, DuplicateDepsVerifier, EmptyVerifier, MaturityVerifier, OutputsDataVerifier,
+    Since, SinceVerifier, SizeVerifier, VersionVerifier,
 };
 use crate::cache::Completed;
 use crate::error::TransactionErrorSource;

@@ -2,7 +2,6 @@
 use includedir_codegen::Compression;
 use walkdir::WalkDir;
 
-
 fn main() {
     let mut bundled = includedir_codegen::start("BUNDLED");
 
@@ -31,5 +30,4 @@ fn main() {
     }
 
     bundled.build("bundled.rs").expect("build resource bundle");
-
 }

@@ -23,9 +23,8 @@ pub use crate::error::{
 pub use crate::genesis_verifier::GenesisVerifier;
 pub use crate::header_verifier::HeaderVerifier;
 pub use crate::transaction_verifier::{
-    CapacityVerifier, ContextualTransactionVerifier,
-    NonContextualTransactionVerifier, ScriptVerifier, Since, SinceMetric,
-    TimeRelativeTransactionVerifier,
+    CapacityVerifier, ContextualTransactionVerifier, NonContextualTransactionVerifier,
+    ScriptVerifier, Since, SinceMetric, TimeRelativeTransactionVerifier,
 };
 pub use kryvon_script::{ScriptError, ScriptGroupType, TxVerifyEnv};
 

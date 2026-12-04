@@ -274,7 +274,12 @@ fn resolve_transaction_should_reject_incorrect_order_txs() {
         .output(
             CellOutput::new_builder()
                 .capacity(capacity_bytes!(2))
-                .lock(Script::new_builder().code_hash(crate::core::SQISIGN_LOCK_CODE_HASH).args(Bytes::from(vec![0;32])).build())
+                .lock(
+                    Script::new_builder()
+                        .code_hash(crate::core::SQISIGN_LOCK_CODE_HASH)
+                        .args(Bytes::from(vec![0; 32]))
+                        .build(),
+                )
                 .build(),
         )
         .output_data(packed::Bytes::default())
@@ -282,7 +287,8 @@ fn resolve_transaction_should_reject_incorrect_order_txs() {
 
     let tx2 = TransactionBuilder::default()
         .input(CellInput::new(OutPoint::new(tx1.hash(), 0), 0))
-        .output(tx1.outputs().get(0).unwrap()).output_data(Bytes::new())
+        .output(tx1.outputs().get(0).unwrap())
+        .output_data(Bytes::new())
         .build();
 
     // tx1 <- tx2
@@ -304,7 +310,6 @@ fn resolve_transaction_should_reject_incorrect_order_txs() {
             OutPointError::OutOfOrder(OutPoint::new(tx1.hash(), 0)),
         );
     }
-
 }
 
 #[test]
@@ -384,20 +389,62 @@ fn resolve_transaction_should_reject_dep_cell_consumed_by_previous_input() {
 
 #[test]
 fn native_transaction_fee_has_exact_value_and_rejects_overflow_and_inflation() {
-    use crate::core::cell::{ResolvedTransaction, CellMetaBuilder};
+    use crate::core::cell::{CellMetaBuilder, ResolvedTransaction};
     fn transaction(inputs: &[u64], outputs: &[u64]) -> ResolvedTransaction {
         let tx = TransactionBuilder::default()
-            .outputs(outputs.iter().map(|amount| CellOutput::new_builder().capacity(Capacity::shannons(*amount)).build()).collect::<Vec<_>>())
-            .outputs_data(outputs.iter().map(|_| Bytes::new().pack()).collect::<Vec<_>>()).build();
-        ResolvedTransaction { transaction: tx, resolved_cell_deps: vec![], resolved_dep_groups: vec![],
-            resolved_inputs: inputs.iter().map(|amount| CellMetaBuilder::from_cell_output(
-                CellOutput::new_builder().capacity(Capacity::shannons(*amount)).build(), Bytes::new()).build()).collect() }
+            .outputs(
+                outputs
+                    .iter()
+                    .map(|amount| {
+                        CellOutput::new_builder()
+                            .capacity(Capacity::shannons(*amount))
+                            .build()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .outputs_data(
+                outputs
+                    .iter()
+                    .map(|_| Bytes::new().pack())
+                    .collect::<Vec<_>>(),
+            )
+            .build();
+        ResolvedTransaction {
+            transaction: tx,
+            resolved_cell_deps: vec![],
+            resolved_dep_groups: vec![],
+            resolved_inputs: inputs
+                .iter()
+                .map(|amount| {
+                    CellMetaBuilder::from_cell_output(
+                        CellOutput::new_builder()
+                            .capacity(Capacity::shannons(*amount))
+                            .build(),
+                        Bytes::new(),
+                    )
+                    .build()
+                })
+                .collect(),
+        }
     }
-    assert_eq!(transaction(&[10_000_000_000], &[1_000_000_000, 8_999_999_597]).transaction_fee().unwrap().as_u64(), 403);
+    assert_eq!(
+        transaction(&[10_000_000_000], &[1_000_000_000, 8_999_999_597])
+            .transaction_fee()
+            .unwrap()
+            .as_u64(),
+        403
+    );
     for amount in [0, 1, u64::MAX] {
-        assert_eq!(transaction(&[amount], &[amount]).transaction_fee().unwrap(), Capacity::zero());
+        assert_eq!(
+            transaction(&[amount], &[amount]).transaction_fee().unwrap(),
+            Capacity::zero()
+        );
     }
     assert!(transaction(&[1], &[2]).transaction_fee().is_err());
     assert!(transaction(&[u64::MAX, 1], &[1]).transaction_fee().is_err());
-    assert!(transaction(&[u64::MAX], &[u64::MAX, 1]).transaction_fee().is_err());
+    assert!(
+        transaction(&[u64::MAX], &[u64::MAX, 1])
+            .transaction_fee()
+            .is_err()
+    );
 }

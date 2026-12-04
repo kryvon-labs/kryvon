@@ -33,21 +33,12 @@ impl Spec for LastCommonHeaderForPeerWithWorseChain {
 
         // peer.last_common_header is expect to be advanced to peer.best_known_header
         let last_common_header_synced = wait_until(20, || {
-            let sync_state = node0
-                .rpc_client()
-                .get_peers()
-                .into_iter()
-                .filter(|remote_node| remote_node.node_id == net.node_id())
-                .last()
-                .and_then(|node| node.sync_state);
-            if sync_state
-                .as_ref()
-                .map(|sync_state| sync_state.last_common_header_number == Some(4.into()))
-                .unwrap_or(false)
-            {
-                return true;
-            }
-            false
+            let peers = node0.rpc_client().get_peers();
+            peers.len() == 1
+                && peers[0]
+                    .sync_state
+                    .as_ref()
+                    .is_some_and(|state| state.last_common_header_number == Some(4.into()))
         });
         assert!(last_common_header_synced);
     }

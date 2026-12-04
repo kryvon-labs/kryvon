@@ -5,11 +5,19 @@ use crate::cli::*;
 #[test]
 fn native_address_argument_decodes_to_the_premine_recipient() {
     let address = "kry1ql34pfmazrhdfs05xx4yu93sp2yepg7s7xppnmduwqgntl660nyyq6zrd7k";
-    let matches = basic_app().try_get_matches_from([BIN_NAME, "init", "--ba-arg", address]).unwrap();
+    let matches = basic_app()
+        .try_get_matches_from([BIN_NAME, "init", "--ba-arg", address])
+        .unwrap();
     let (_, args) = matches.subcommand().unwrap();
-    assert_eq!(args.get_one::<String>(ARG_BA_ARG).unwrap(),
-        "0xfc6a14efa21dda983e863549c2c6015132147a1e30433db78e0226bfeb4f9908");
-    assert!(basic_app().try_get_matches_from([BIN_NAME, "init", "--ba-arg", "0x00"]).is_err());
+    assert_eq!(
+        args.get_one::<String>(ARG_BA_ARG).unwrap(),
+        "0xfc6a14efa21dda983e863549c2c6015132147a1e30433db78e0226bfeb4f9908"
+    );
+    assert!(
+        basic_app()
+            .try_get_matches_from([BIN_NAME, "init", "--ba-arg", "0x00"])
+            .is_err()
+    );
 }
 
 #[test]

@@ -1,7 +1,6 @@
-use crate::{Node, Spec};
+use crate::{Node, Spec, node::waiting_for_sync_with_timeout};
+use kryvon_chain_spec::consensus::MIN_BLOCK_INTERVAL;
 use kryvon_types::{packed, prelude::*};
-use std::thread::sleep;
-use std::time::{Duration, Instant};
 
 pub struct InboundMinedDuringSync;
 
@@ -25,40 +24,7 @@ impl Spec for InboundMinedDuringSync {
         node1.submit_block(&block);
         kryvon_logger::debug!("node1 submit block-{}", block.number());
 
-        let last_check_time = Instant::now();
-        let mut last_logging_time = Instant::now();
-        let mut tip_number1 = node1.get_tip_block_number();
-        loop {
-            let tip_block0 = node0.get_tip_block();
-            let tip_block1 = node1.get_tip_block();
-            if tip_block0.number() == tip_block1.number() {
-                break;
-            }
-
-            if last_logging_time.elapsed() > Duration::from_secs(10) {
-                last_logging_time = Instant::now();
-                kryvon_logger::debug!(
-                    "node0.tip_block.number = {}, node1.tip_block.number = {}",
-                    tip_block0.number(),
-                    tip_block1.number()
-                );
-            }
-
-            if last_check_time.elapsed() > Duration::from_secs(30) {
-                if tip_number1 == tip_block1.number() {
-                    assert_eq!(
-                        tip_block0.number(),
-                        tip_block1.number(),
-                        "node1 did not grow up in at past {} seconds",
-                        last_check_time.elapsed().as_secs()
-                    );
-                }
-
-                tip_number1 = tip_block1.number();
-            }
-
-            sleep(Duration::from_secs(1));
-        }
+        waiting_for_sync_with_timeout(nodes, 3 * MIN_BLOCK_INTERVAL);
     }
 }
 pub struct OutboundMinedDuringSync;
@@ -83,40 +49,7 @@ impl Spec for OutboundMinedDuringSync {
         node1.submit_block(&block);
         kryvon_logger::debug!("node1 submit block-{}", block.number());
 
-        let last_check_time = Instant::now();
-        let mut last_logging_time = Instant::now();
-        let mut tip_number1 = node1.get_tip_block_number();
-        loop {
-            let tip_block0 = node0.get_tip_block();
-            let tip_block1 = node1.get_tip_block();
-            if tip_block0.number() == tip_block1.number() {
-                break;
-            }
-
-            if last_logging_time.elapsed() > Duration::from_secs(10) {
-                last_logging_time = Instant::now();
-                kryvon_logger::debug!(
-                    "node0.tip_block.number = {}, node1.tip_block.number = {}",
-                    tip_block0.number(),
-                    tip_block1.number()
-                );
-            }
-
-            if last_check_time.elapsed() > Duration::from_secs(30) {
-                if tip_number1 == tip_block1.number() {
-                    assert_eq!(
-                        tip_block0.number(),
-                        tip_block1.number(),
-                        "node1 did not grow up in at past {} seconds",
-                        last_check_time.elapsed().as_secs()
-                    );
-                }
-
-                tip_number1 = tip_block1.number();
-            }
-
-            sleep(Duration::from_secs(1));
-        }
+        waiting_for_sync_with_timeout(nodes, 3 * MIN_BLOCK_INTERVAL);
     }
 }
 
@@ -138,40 +71,7 @@ impl Spec for InboundSync {
 
         node0.mine(2000);
 
-        let last_check_time = Instant::now();
-        let mut last_logging_time = Instant::now();
-        let mut tip_number1 = node1.get_tip_block_number();
-        loop {
-            let tip_block0 = node0.get_tip_block();
-            let tip_block1 = node1.get_tip_block();
-            if tip_block0.number() == tip_block1.number() {
-                break;
-            }
-
-            if last_logging_time.elapsed() > Duration::from_secs(10) {
-                last_logging_time = Instant::now();
-                kryvon_logger::debug!(
-                    "node0.tip_block.number = {}, node1.tip_block.number = {}",
-                    tip_block0.number(),
-                    tip_block1.number()
-                );
-            }
-
-            if last_check_time.elapsed() > Duration::from_secs(30) {
-                if tip_number1 == tip_block1.number() {
-                    assert_eq!(
-                        tip_block0.number(),
-                        tip_block1.number(),
-                        "node1 did not grow up in at past {} seconds",
-                        last_check_time.elapsed().as_secs()
-                    );
-                }
-
-                tip_number1 = tip_block1.number();
-            }
-
-            sleep(Duration::from_secs(1));
-        }
+        waiting_for_sync_with_timeout(nodes, 3 * MIN_BLOCK_INTERVAL);
     }
 }
 pub struct OutboundSync;
@@ -192,39 +92,6 @@ impl Spec for OutboundSync {
 
         node0.mine(2000);
 
-        let last_check_time = Instant::now();
-        let mut last_logging_time = Instant::now();
-        let mut tip_number1 = node1.get_tip_block_number();
-        loop {
-            let tip_block0 = node0.get_tip_block();
-            let tip_block1 = node1.get_tip_block();
-            if tip_block0.number() == tip_block1.number() {
-                break;
-            }
-
-            if last_logging_time.elapsed() > Duration::from_secs(10) {
-                last_logging_time = Instant::now();
-                kryvon_logger::debug!(
-                    "node0.tip_block.number = {}, node1.tip_block.number = {}",
-                    tip_block0.number(),
-                    tip_block1.number()
-                );
-            }
-
-            if last_check_time.elapsed() > Duration::from_secs(30) {
-                if tip_number1 == tip_block1.number() {
-                    assert_eq!(
-                        tip_block0.number(),
-                        tip_block1.number(),
-                        "node1 did not grow up in at past {} seconds",
-                        last_check_time.elapsed().as_secs()
-                    );
-                }
-
-                tip_number1 = tip_block1.number();
-            }
-
-            sleep(Duration::from_secs(1));
-        }
+        waiting_for_sync_with_timeout(nodes, 3 * MIN_BLOCK_INTERVAL);
     }
 }

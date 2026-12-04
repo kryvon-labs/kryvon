@@ -28,11 +28,7 @@ fn save_and_get_block_with_transactions() {
     let db = RocksDB::open_in(&tmp_dir, COLUMNS);
     let store = ChainDB::new(db, Default::default());
     let block = packed::Block::new_builder()
-        .transactions(
-            (0..3)
-                .map(|_| packed::Transaction::new_builder().build())
-                .collect::<Vec<_>>(),
-        )
+        .transactions((0..3).map(storage_test_transaction).collect::<Vec<_>>())
         .build()
         .into_view();
 
@@ -208,14 +204,8 @@ fn freezer_get_transaction_keeps_hash_lookup_contract_for_same_height_side_tx() 
     let freezer = Freezer::open_in(&tmp_dir2).expect("tmp freezer");
     let store = ChainDB::new_with_freezer(db, freezer.clone(), Default::default());
 
-    let frozen_tx = packed::Transaction::new_builder()
-        .raw(packed::RawTransaction::new_builder().version(1u32).build())
-        .build()
-        .into_view();
-    let side_tx = packed::Transaction::new_builder()
-        .raw(packed::RawTransaction::new_builder().version(2u32).build())
-        .build()
-        .into_view();
+    let frozen_tx = storage_test_transaction(1).into_view();
+    let side_tx = storage_test_transaction(2).into_view();
     let side_tx_hash = side_tx.hash();
     assert_ne!(frozen_tx.hash(), side_tx_hash);
 
@@ -257,4 +247,11 @@ fn freezer_get_transaction_keeps_hash_lookup_contract_for_same_height_side_tx() 
         .expect("get side transaction");
     assert_eq!(tx, side_tx);
     assert_eq!(tx_info.block_hash, side_block_hash);
+}
+
+fn storage_test_transaction(number: u64) -> packed::Transaction {
+    kryvon_types::core::TransactionBuilder::default()
+        .input(packed::CellInput::new_cellbase_input(number))
+        .build()
+        .data()
 }

@@ -12,9 +12,7 @@ use kryvon_shared::shared::Shared;
 use kryvon_store::ChainStore;
 use kryvon_types::{
     H256,
-    core::{
-        self, BlockView,
-    },
+    core::{self, BlockView},
     packed,
     prelude::*,
 };
@@ -599,11 +597,9 @@ impl IntegrationTestRpc for IntegrationTestRpcImpl {
     }
 
     fn generate_block_with_template(&self, block_template: BlockTemplate) -> Result<H256> {
-
         let block = block_template.into();
         self.process_and_announce_block(block)
     }
-
 
     fn send_test_transaction(
         &self,
@@ -615,7 +611,9 @@ impl IntegrationTestRpc for IntegrationTestRpcImpl {
 
         if let Err(e) = match outputs_validator {
             None | Some(OutputsValidator::Passthrough) => Ok(()),
-            Some(OutputsValidator::WellKnownScriptsOnly) => WellKnownScriptsOnlyValidator.validate(&tx),
+            Some(OutputsValidator::WellKnownScriptsOnly) => {
+                WellKnownScriptsOnlyValidator.validate(&tx)
+            }
         } {
             return Err(RPCError::custom_with_data(
                 RPCError::PoolRejectedTransactionByOutputsValidator,

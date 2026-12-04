@@ -19,6 +19,9 @@ pub enum ScriptGroupType {
 
 impl fmt::Display for ScriptGroupType {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(match self { Self::Lock => "Lock", Self::Type => "Type" })
+        f.write_str(match self {
+            Self::Lock => "Lock",
+            Self::Type => "Type",
+        })
     }
 }

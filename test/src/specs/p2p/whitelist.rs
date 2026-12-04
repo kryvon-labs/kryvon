@@ -1,9 +1,9 @@
+use crate::node::peer_has_endpoint;
 use crate::util::mining::out_ibd_mode;
-use crate::utils::{sleep, wait_until};
+use crate::utils::wait_until;
 use crate::{Node, Spec};
 
 use kryvon_logger::info;
-use std::collections::HashSet;
 
 pub struct WhitelistOnSessionLimit;
 
@@ -30,10 +30,6 @@ impl Spec for WhitelistOnSessionLimit {
         let node1 = nodes.pop().unwrap();
         let mut node0 = nodes.pop().unwrap();
 
-        let mut id_set = HashSet::new();
-        id_set.insert(node1.node_id());
-        id_set.insert(node4.node_id());
-
         node0.connect(&node1);
         // outbound session will be refused
         node0.connect_uncheck(&node2);
@@ -42,12 +38,19 @@ impl Spec for WhitelistOnSessionLimit {
         // inbound session will be rotated by network partition
         node4.connect_uncheck(&node0);
 
-        sleep(5);
-
         let rpc_client0 = node0.rpc_client();
         let is_connect_peer_num_eq_2 = wait_until(10, || {
             let peers = rpc_client0.get_peers();
-            peers.len() == 2 && peers.into_iter().all(|node| id_set.contains(&node.node_id))
+            peers.len() == 2
+                && peers
+                    .iter()
+                    .any(|peer| peer.is_outbound && peer_has_endpoint(peer, &node1.p2p_listen()))
+                && node3.rpc_client().get_peers().is_empty()
+                && node4
+                    .rpc_client()
+                    .get_peers()
+                    .iter()
+                    .any(|peer| peer_has_endpoint(peer, &node0.p2p_listen()))
         });
 
         if !is_connect_peer_num_eq_2 {
@@ -63,11 +66,6 @@ impl Spec for WhitelistOnSessionLimit {
         node0.start();
 
         // with whitelist
-        let mut id_set = HashSet::new();
-        id_set.insert(node1.node_id());
-        id_set.insert(node2.node_id());
-        id_set.insert(node3.node_id());
-
         node0.connect(&node2);
         node3.connect(&node0);
         // whitelist will be connected on outbound reach limit
@@ -76,7 +74,13 @@ impl Spec for WhitelistOnSessionLimit {
         let rpc_client0 = node0.rpc_client();
         let is_connect_peer_num_eq_3 = wait_until(10, || {
             let peers = rpc_client0.get_peers();
-            peers.len() == 3 && peers.into_iter().all(|node| id_set.contains(&node.node_id))
+            peers.len() == 3
+                && [&node1, &node2].into_iter().all(|node| {
+                    peers
+                        .iter()
+                        .any(|peer| peer.is_outbound && peer_has_endpoint(peer, &node.p2p_listen()))
+                })
+                && peers.iter().any(|peer| !peer.is_outbound)
         });
 
         if !is_connect_peer_num_eq_3 {

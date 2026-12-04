@@ -31,13 +31,12 @@ pub(crate) fn check_tx_fee(
     rtx: &ResolvedTransaction,
     tx_size: usize,
 ) -> Result<Capacity, Reject> {
-    let fee = rtx.transaction_fee()
-        .map_err(|err| {
-            Reject::Malformed(
-                format!("{err}"),
-                "expect (outputs capacity) <= (inputs capacity)".to_owned(),
-            )
-        })?;
+    let fee = rtx.transaction_fee().map_err(|err| {
+        Reject::Malformed(
+            format!("{err}"),
+            "expect (outputs capacity) <= (inputs capacity)".to_owned(),
+        )
+    })?;
     // Theoretically we cannot use size as weight directly to calculate fee_rate,
     // here min fee rate is used as a cheap check,
     // so we will use size to calculate fee_rate directly
@@ -80,7 +79,6 @@ pub(crate) fn non_contextual_verify(
 
     Ok(())
 }
-
 
 pub(crate) async fn verify_rtx(
     snapshot: Arc<Snapshot>,

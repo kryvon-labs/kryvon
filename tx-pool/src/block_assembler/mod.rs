@@ -130,7 +130,6 @@ impl BlockAssembler {
         let basic_block_size =
             Self::basic_block_size(cellbase.data(), &[], iter::empty(), extension.clone());
 
-
         let work_id = AtomicU64::new(0);
 
         builder
@@ -144,8 +143,7 @@ impl BlockAssembler {
                     .timestamp()
                     .checked_add(1)
                     .ok_or(BlockAssemblerError::Overflow)?,
-            ))
-            ;
+            ));
         if let Some(data) = extension {
             builder.extension(data);
         }
@@ -211,11 +209,8 @@ impl BlockAssembler {
         };
 
         let proposals_size = proposals.len() * ProposalShortId::serialized_size();
-        let (checked_txs, failed_txs) = Self::check_transactions(
-            &current.snapshot,
-            current_template.cellbase.clone(),
-            txs,
-        );
+        let (checked_txs, failed_txs) =
+            Self::check_transactions(&current.snapshot, current_template.cellbase.clone(), txs);
         if !failed_txs.is_empty() {
             for (id, out_point) in failed_txs {
                 //"The main reason why a proposed transaction here
@@ -244,8 +239,7 @@ impl BlockAssembler {
             .current_time(cmp::max(
                 unix_time_as_millis(),
                 current.template.current_time,
-            ))
-            ;
+            ));
 
         current.template = builder.build();
         current.size.txs = txs_size;
@@ -280,7 +274,6 @@ impl BlockAssembler {
         let basic_block_size =
             Self::basic_block_size(cellbase.data(), &uncles, iter::empty(), extension.clone());
 
-
         builder
             .transactions(vec![])
             .proposals(vec![])
@@ -293,8 +286,7 @@ impl BlockAssembler {
                     .timestamp()
                     .checked_add(1)
                     .ok_or(BlockAssemblerError::Overflow)?,
-            ))
-            ;
+            ));
         if let Some(data) = extension {
             builder.extension(data);
         }
@@ -440,11 +432,8 @@ impl BlockAssembler {
             txs
         };
 
-        let (checked_txs, _failed_txs) = Self::check_transactions(
-            &current.snapshot,
-            current_template.cellbase.clone(),
-            txs,
-        );
+        let (checked_txs, _failed_txs) =
+            Self::check_transactions(&current.snapshot, current_template.cellbase.clone(), txs);
         {
             let new_txs_size = Self::checked_entries_size(&checked_txs)?;
             let new_total_size = current.size.calc_total_by_txs(new_txs_size);
@@ -455,8 +444,7 @@ impl BlockAssembler {
                 .current_time(cmp::max(
                     unix_time_as_millis(),
                     current.template.current_time,
-                ))
-                ;
+                ));
             if let Some(data) = extension {
                 builder.extension(data);
             }
@@ -818,7 +806,6 @@ impl BlockTemplateBuilder {
         self.work_id = Some(work_id);
         self
     }
-
 
     pub(crate) fn current_time(&mut self, current_time: u64) -> &mut Self {
         self.current_time = Some(current_time);

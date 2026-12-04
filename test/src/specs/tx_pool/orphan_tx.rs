@@ -1,6 +1,7 @@
 use crate::util::transaction::{relay_tx, send_tx};
 use crate::utils::wait_until;
 use crate::{Net, Node, Spec};
+use kryvon_crypto::transaction::SQISIGN_VERIFY_CYCLES;
 use kryvon_jsonrpc_types::{Status, TxPoolInfo};
 use kryvon_network::SupportProtocols;
 use kryvon_types::packed::CellOutputBuilder;
@@ -14,10 +15,45 @@ use kryvon_types::{
     prelude::*,
 };
 
-const ALWAYS_SUCCESS_SCRIPT_CYCLE: u64 = 537;
-// always_failure, as the name implies, so it doesn't matter what the cycles are
-const ALWAYS_FAILURE_SCRIPT_CYCLE: u64 = 1000;
 const TX_POOL_COUNT_TIMEOUT_SECS: u64 = 30;
+
+fn connect_relay_peer(spec_name: &str, node: &Node) -> Net {
+    let mut net = Net::new(
+        spec_name,
+        node.consensus(),
+        vec![SupportProtocols::Sync, SupportProtocols::RelayV3],
+    );
+    net.connect(node);
+    net
+}
+
+fn child_payment(
+    node: &Node,
+    parents: &[(&TransactionView, u32)],
+    capacities: &[Capacity],
+) -> TransactionView {
+    let inputs = parents
+        .iter()
+        .map(|&(parent, index)| CellInput::new(OutPoint::new(parent.hash(), index), 0));
+    let lock = node.always_success_script();
+    let tx = TransactionBuilder::default()
+        .inputs(inputs)
+        .outputs(capacities.iter().map(|capacity| {
+            CellOutputBuilder::default()
+                .capacity(*capacity)
+                .lock(lock.clone())
+                .build()
+        }))
+        .set_outputs_data(vec![packed::Bytes::default(); capacities.len()])
+        .build();
+    node.sign_payment_from_parents(
+        tx,
+        &parents
+            .iter()
+            .map(|(parent, _)| *parent)
+            .collect::<Vec<_>>(),
+    )
+}
 
 pub struct OrphanTxAccepted;
 
@@ -28,17 +64,11 @@ impl Spec for OrphanTxAccepted {
         let node0 = &mut nodes[0];
         node0.mine_until_out_bootstrap_period();
 
-        let mut net = Net::new(
-            self.name(),
-            node0.consensus(),
-            vec![SupportProtocols::RelayV3],
-        );
-        net.connect(node0);
-
+        let net = connect_relay_peer(self.name(), node0);
         let parent_tx = node0.new_transaction_spend_tip_cellbase();
-        let child_tx = node0.new_transaction(parent_tx.hash());
+        let child_tx = child_payment(node0, &[(&parent_tx, 0)], &[capacity_bytes!(80)]);
 
-        relay_tx(&net, node0, child_tx, ALWAYS_SUCCESS_SCRIPT_CYCLE);
+        relay_tx(&net, node0, child_tx, SQISIGN_VERIFY_CYCLES);
         assert_tx_pool_counts(
             node0,
             1,
@@ -46,7 +76,7 @@ impl Spec for OrphanTxAccepted {
             "Send child tx first, it will be added to orphan tx pool",
         );
 
-        relay_tx(&net, node0, parent_tx, ALWAYS_SUCCESS_SCRIPT_CYCLE);
+        relay_tx(&net, node0, parent_tx, SQISIGN_VERIFY_CYCLES);
         assert_tx_pool_counts(
             node0,
             0,
@@ -65,18 +95,15 @@ impl Spec for OrphanTxRejected {
         let node0 = &mut nodes[0];
         node0.mine_until_out_bootstrap_period();
 
-        let mut net = Net::new(
-            self.name(),
-            node0.consensus(),
-            vec![SupportProtocols::RelayV3],
-        );
-        net.connect(node0);
-
+        let net = connect_relay_peer(self.name(), node0);
         let parent_tx = node0.new_transaction_spend_tip_cellbase();
-        let child_tx = node0.new_always_failure_transaction(parent_tx.hash());
+        let child_tx = child_payment(node0, &[(&parent_tx, 0)], &[capacity_bytes!(80)])
+            .as_advanced_builder()
+            .set_witnesses(parent_tx.witnesses().into_iter().collect())
+            .build();
         let child_hash = child_tx.hash();
 
-        relay_tx(&net, node0, child_tx, ALWAYS_FAILURE_SCRIPT_CYCLE);
+        relay_tx(&net, node0, child_tx, SQISIGN_VERIFY_CYCLES);
         assert_tx_pool_counts(
             node0,
             1,
@@ -84,12 +111,12 @@ impl Spec for OrphanTxRejected {
             "Send child tx first, it will be added to orphan tx pool",
         );
 
-        relay_tx(&net, node0, parent_tx, ALWAYS_SUCCESS_SCRIPT_CYCLE);
+        relay_tx(&net, node0, parent_tx, SQISIGN_VERIFY_CYCLES);
         assert_tx_pool_counts(
             node0,
             0,
             1,
-            "Send parent tx, the child tx will be moved from orphan tx pool because of always_failure",
+            "Send parent tx, the child tx will be removed from the orphan pool for an invalid signature",
         );
         wait_until(20, || node0.rpc_client().get_banned_addresses().len() == 1);
 
@@ -127,50 +154,15 @@ fn build_tx_chain(
     node0.mine_until_out_bootstrap_period();
     let parent = node0.new_transaction_with_capacity(capacity_bytes!(800));
 
-    let script = node0.always_success_script();
-    let new_output1 = CellOutputBuilder::default()
-        .capacity(capacity_bytes!(200))
-        .lock(script.clone())
-        .build();
-    let new_output2 = new_output1.clone();
-    let new_output3 = new_output1.clone();
-
-    let tx1 = parent
-        .as_advanced_builder()
-        .set_inputs(vec![CellInput::new(OutPoint::new(parent.hash(), 0), 0)])
-        .set_outputs(vec![new_output1, new_output2, new_output3])
-        .set_outputs_data(vec![Default::default(); 3])
-        .build();
-
-    let tx11 =
-        node0.new_transaction_with_capacity_and_index(tx1.hash(), capacity_bytes!(100), 0, 0);
-    let tx12 =
-        node0.new_transaction_with_capacity_and_index(tx1.hash(), capacity_bytes!(100), 1, 0);
-    let tx13 =
-        node0.new_transaction_with_capacity_and_index(tx1.hash(), capacity_bytes!(100), 2, 0);
-
-    let cell_dep = node0.always_success_cell_dep();
-    let final_output = CellOutputBuilder::default()
-        .capacity(capacity_bytes!(80))
-        .lock(script)
-        .build();
-    let final_tx = TransactionBuilder::default()
-        .cell_dep(cell_dep)
-        .set_inputs(vec![
-            CellInput::new(OutPoint::new(tx11.hash(), 0), 0),
-            CellInput::new(OutPoint::new(tx12.hash(), 0), 0),
-            CellInput::new(OutPoint::new(tx13.hash(), 0), 0),
-        ])
-        .set_outputs(vec![final_output])
-        .set_outputs_data(vec![Default::default(); 1])
-        .build();
-
-    let mut net = Net::new(
-        "orphan_tx_test",
-        node0.consensus(),
-        vec![SupportProtocols::RelayV3],
+    let tx1 = child_payment(node0, &[(&parent, 0)], &[capacity_bytes!(200); 3]);
+    let [tx11, tx12, tx13] =
+        [0, 1, 2].map(|index| child_payment(node0, &[(&tx1, index)], &[capacity_bytes!(100)]));
+    let final_tx = child_payment(
+        node0,
+        &[(&tx11, 0), (&tx12, 0), (&tx13, 0)],
+        &[capacity_bytes!(80)],
     );
-    net.connect(node0);
+    let net = connect_relay_peer("orphan_tx_test", node0);
 
     (net, (parent, tx1, tx11, tx12, tx13, final_tx))
 }
@@ -183,7 +175,7 @@ fn run_replay_tx(
     pending_cnt: u64,
 ) -> bool {
     let tx_hash = tx.hash();
-    relay_tx(net, node0, tx, ALWAYS_SUCCESS_SCRIPT_CYCLE);
+    relay_tx(net, node0, tx, SQISIGN_VERIFY_CYCLES);
 
     assert_tx_pool_counts(
         node0,
@@ -202,7 +194,7 @@ fn run_send_tx(
     pending_cnt: u64,
 ) -> bool {
     let tx_hash = tx.hash();
-    send_tx(net, node0, tx, ALWAYS_SUCCESS_SCRIPT_CYCLE);
+    send_tx(net, node0, tx, SQISIGN_VERIFY_CYCLES);
 
     assert_tx_pool_counts(
         node0,
@@ -393,32 +385,10 @@ impl Spec for TxPoolOrphanDoubleSpend {
         node0.mine_until_out_bootstrap_period();
         let parent = node0.new_transaction_with_capacity(capacity_bytes!(800));
 
-        let script = node0.always_success_script();
-        let new_output1 = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(200))
-            .lock(script)
-            .build();
-        let new_output2 = new_output1.clone();
-        let new_output3 = new_output1.clone();
-
-        let tx1 = parent
-            .as_advanced_builder()
-            .set_inputs(vec![CellInput::new(OutPoint::new(parent.hash(), 0), 0)])
-            .set_outputs(vec![new_output1, new_output2, new_output3])
-            .set_outputs_data(vec![Default::default(); 3])
-            .build();
-
-        let tx11 =
-            node0.new_transaction_with_capacity_and_index(tx1.hash(), capacity_bytes!(100), 0, 0);
-        let tx12 =
-            node0.new_transaction_with_capacity_and_index(tx1.hash(), capacity_bytes!(120), 0, 0);
-
-        let mut net = Net::new(
-            "orphan_tx_test",
-            node0.consensus(),
-            vec![SupportProtocols::RelayV3],
-        );
-        net.connect(node0);
+        let tx1 = child_payment(node0, &[(&parent, 0)], &[capacity_bytes!(200); 3]);
+        let tx11 = child_payment(node0, &[(&tx1, 0)], &[capacity_bytes!(100)]);
+        let tx12 = child_payment(node0, &[(&tx1, 0)], &[capacity_bytes!(120)]);
+        let net = connect_relay_peer(self.name(), node0);
 
         assert!(
             run_replay_tx(&net, node0, tx11, 1, 0),

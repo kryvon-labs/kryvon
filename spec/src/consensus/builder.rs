@@ -10,7 +10,8 @@ impl Default for ConsensusBuilder {
             .build();
         let output = CellOutput::new_builder()
             .capacity(Capacity::shannons(crate::issuance::PREMINE))
-            .lock(lock.clone()).build();
+            .lock(lock.clone())
+            .build();
         let witness = lock.into_witness();
         let cellbase = TransactionBuilder::default()
             .input(input)
@@ -88,7 +89,6 @@ impl ConsensusBuilder {
             "genesis block must contain the witness for cellbase"
         );
 
-
         debug_assert!(
             self.inner.epoch_duration_target() != 0,
             "epoch_duration_target must be non-zero"
@@ -121,7 +121,6 @@ impl ConsensusBuilder {
         self
     }
 
-
     /// Sets orphan_rate_target for the new Consensus.
     pub fn orphan_rate_target(mut self, orphan_rate_target: (u32, u32)) -> Self {
         self.inner.orphan_rate_target = RationalU256::new_raw(
@@ -130,7 +129,6 @@ impl ConsensusBuilder {
         );
         self
     }
-
 
     /// Sets max_block_cycles for the new Consensus.
     #[must_use]
@@ -170,7 +168,6 @@ impl ConsensusBuilder {
         self.inner.pow = pow;
         self
     }
-
 
     /// Sets expected epoch_duration_target for the new Consensus.
     #[must_use]

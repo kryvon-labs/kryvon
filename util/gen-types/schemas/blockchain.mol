@@ -64,7 +64,7 @@ table RawTransaction {
 }
 
 // Cellbase/genesis table behind tag 0; ordinary native payments use the custom
-// canonical tag-1 codec in src/compact.rs, retained by devtools/gen-blockchain.py.
+// canonical tag-1 and tag-2 codecs in src/compact.rs, retained by devtools/gen-blockchain.py.
 table Transaction {
     raw:            RawTransaction,
     witnesses:      BytesVec,

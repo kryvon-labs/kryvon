@@ -308,8 +308,6 @@ impl Config {
     pub fn outbound_peer_service_enabled(&self) -> bool {
         self.connect_outbound_interval_secs > 0
     }
-
-
 }
 
 /// By default, using reuse port can make any outbound connection of the node become a potential

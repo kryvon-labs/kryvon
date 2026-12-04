@@ -42,11 +42,7 @@ fn test_bundled_specs() {
         assert_eq!(consensus.genesis_block().transactions().len(), 1);
         let tx = &consensus.genesis_block().transactions()[0];
         assert_eq!(tx.outputs().len(), spec.genesis.issued_cells.len());
-        for (output, allocation) in tx
-            .outputs()
-            .into_iter()
-            .zip(&spec.genesis.issued_cells)
-        {
+        for (output, allocation) in tx.outputs().into_iter().zip(&spec.genesis.issued_cells) {
             kryvon_crypto::transaction::validate_payment_output(&output).unwrap();
             assert_eq!(Capacity::from(output.capacity()), allocation.capacity);
         }
@@ -211,8 +207,6 @@ fn test_default_genesis_epoch_ext() {
     // hard code mainnet
     let expected = EpochExt::new_builder()
         .number(0)
-
-
         .previous_epoch_hash_rate(U256::from(0x3aa602ee1f497u64))
         .last_block_hash_in_previous_epoch(packed::Byte32::zero())
         .start_number(0)

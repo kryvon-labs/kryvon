@@ -48,9 +48,9 @@ pub(crate) fn create_load_input_data_hash_transaction(
         .build()
 }
 
-// Ensure tx-pool accept tx which calls syscall load_cell_data_hash from input
+// A native payment cannot execute a legacy load_cell_data_hash script.
 #[test]
-fn test_load_input_data_hash_cell() {
+fn rejects_legacy_load_input_data_hash_transaction() {
     let (_, _, load_input_data_hash_script) = load_input_data_hash_cell();
     let load_input_data_hash_cell_tx = create_load_input_data_hash_cell_tx();
 
@@ -65,13 +65,10 @@ fn test_load_input_data_hash_cell() {
         .output_data(Bytes::new())
         .build();
 
-
-
     let genesis_block = BlockBuilder::default()
         .transaction(load_input_data_hash_cell_tx)
         .transaction(issue_tx.clone())
         .compact_target(DIFF_TWO)
-        
         .build();
 
     let consensus = ConsensusBuilder::default()
@@ -81,13 +78,8 @@ fn test_load_input_data_hash_cell() {
 
     let (_chain_controller, shared, _parent) = start_chain(Some(consensus));
 
-    let tx0 = create_load_input_data_hash_transaction(&issue_tx, 0);
-    let tx1 = create_load_input_data_hash_transaction(&tx0, 0);
-
     let tx_pool = shared.tx_pool_controller();
-    let ret = tx_pool.submit_local_tx(tx0).unwrap();
-    assert!(ret.is_ok());
-
-    let ret = tx_pool.submit_local_tx(tx1).unwrap();
-    assert!(ret.is_ok());
+    let tx = create_load_input_data_hash_transaction(&issue_tx, 0);
+    assert!(!tx.data().is_compact_payment());
+    assert!(tx_pool.submit_local_tx(tx).unwrap().is_err());
 }

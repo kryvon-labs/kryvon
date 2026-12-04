@@ -51,8 +51,13 @@ impl Verifier for GenesisVerifier {
                 }
             }
         }
-        let total = consensus.genesis_block().transactions().iter()
-            .try_fold(kryvon_types::core::Capacity::zero(), |sum, tx| sum.safe_add(tx.outputs_capacity()?))?;
+        let total = consensus
+            .genesis_block()
+            .transactions()
+            .iter()
+            .try_fold(kryvon_types::core::Capacity::zero(), |sum, tx| {
+                sum.safe_add(tx.outputs_capacity()?)
+            })?;
         if total.as_u64() != kryvon_chain_spec::issuance::PREMINE {
             return Err(BlockErrorKind::InvalidGenesisSupply.into());
         }
@@ -122,7 +127,6 @@ impl UnclesVerifier {
         Ok(())
     }
 }
-
 
 #[derive(Clone)]
 pub struct CellbaseVerifier {}

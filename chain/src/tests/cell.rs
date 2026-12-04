@@ -72,16 +72,13 @@ pub(crate) fn gen_block(
 }
 
 pub(crate) fn create_transaction(parent: &TransactionView, index: u32) -> TransactionView {
-    let input_cap: Capacity = parent
-        .outputs()
-        .get(0)
-        .expect("get output index 0")
-        .capacity()
-        .into();
+    let output = parent.output(index as usize).expect("input output");
+    let input_cap = Capacity::from(output.capacity());
 
     TransactionBuilder::default()
         .output(
-            CellOutputBuilder::default()
+            output
+                .as_builder()
                 .capacity(input_cap.safe_sub(TX_FEE).unwrap())
                 .build(),
         )
@@ -105,13 +102,10 @@ fn test_block_cells_update() {
         .output_data(Bytes::new())
         .build();
 
-
-
     let genesis_block = BlockBuilder::default()
         .transaction(always_success_tx)
         .transaction(issue_tx.clone())
         .compact_target(DIFF_TWO)
-        
         .build();
 
     let consensus = ConsensusBuilder::default()

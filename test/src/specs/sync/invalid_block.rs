@@ -2,8 +2,8 @@ use crate::utils::{build_block, build_get_blocks, build_headers, wait_until};
 use crate::{Net, Node, Spec};
 use kryvon_network::SupportProtocols;
 use kryvon_types::{
-    core::{BlockView, TransactionBuilder},
-    packed::{self, Byte32, GetBlocks, SyncMessage},
+    core::BlockView,
+    packed::{self, Byte32, CellInput, GetBlocks, SyncMessage},
     prelude::*,
 };
 use std::time::Duration;
@@ -32,9 +32,17 @@ impl Spec for ChainContainsInvalidBlock {
 
         // Build invalid chain on bad_node
         bad_node.mine(3);
-        let invalid_block = bad_node
-            .new_block_builder(None, None, None)
-            .transaction(TransactionBuilder::default().build())
+        let block = bad_node.new_block(None, None, None);
+        let invalid_block = block
+            .as_advanced_builder()
+            .transaction(
+                block
+                    .transaction(0)
+                    .unwrap()
+                    .as_advanced_builder()
+                    .set_inputs(vec![CellInput::new_cellbase_input(block.number() + 1)])
+                    .build(),
+            )
             .build();
         let invalid_number = invalid_block.header().number();
         let invalid_hash = bad_node.process_block_without_verify(&invalid_block, false);
@@ -87,9 +95,17 @@ impl Spec for ForkContainsInvalidBlock {
             let tip_number = invalid_number * 2;
             let bad_node = nodes.pop().unwrap();
             bad_node.mine(invalid_number - 1);
-            let invalid_block = bad_node
-                .new_block_builder(None, None, None)
-                .transaction(TransactionBuilder::default().build())
+            let block = bad_node.new_block(None, None, None);
+            let invalid_block = block
+                .as_advanced_builder()
+                .transaction(
+                    block
+                        .transaction(0)
+                        .unwrap()
+                        .as_advanced_builder()
+                        .set_inputs(vec![CellInput::new_cellbase_input(block.number() + 1)])
+                        .build(),
+                )
                 .build();
             bad_node.process_block_without_verify(&invalid_block, false);
             bad_node.mine(tip_number - invalid_number);

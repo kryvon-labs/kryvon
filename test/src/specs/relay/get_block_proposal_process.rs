@@ -1,79 +1,87 @@
-use crate::util::cell::{gen_spendable, get_spendable};
-use crate::util::mining::out_ibd_mode;
-use crate::util::transaction::always_success_transactions_with_rand_data;
+use crate::util::cell::{as_inputs, as_outputs, gen_spendable};
 use crate::{Net, Node, Spec};
 use kryvon_network::SupportProtocols;
-use kryvon_types::{packed, prelude::*};
+use kryvon_types::{core::TransactionBuilder, packed, prelude::*};
+use std::{collections::HashSet, time::Duration};
 
 pub struct ProposalRespondSizelimit;
 
+const BATCH_BYTES: usize = 1024 * 1024;
+const CELLS: usize = 128;
+
 impl Spec for ProposalRespondSizelimit {
-    crate::setup!(num_nodes: 1);
-
     fn run(&self, nodes: &mut Vec<Node>) {
-        out_ibd_mode(nodes);
-        let node0 = &nodes[0];
-
-        let mut cells = gen_spendable(node0, 100);
-        let data_size: u64 = 1600 * 100;
-
-        let mut proposal_ids = Vec::new();
-
-        let mut transaction = always_success_transactions_with_rand_data(node0, &cells);
-
-        for _ in 0..4 * 1024 * 1024 / data_size + 1 {
-            node0.submit_transaction(&transaction);
-
-            proposal_ids.push(transaction.proposal_short_id());
-
-            node0.mine_until_transaction_confirm(&transaction.hash());
-
-            // spend all new cell
-            cells = get_spendable(node0);
-            transaction = always_success_transactions_with_rand_data(node0, &cells);
+        let node = &nodes[0];
+        let cells = gen_spendable(node, CELLS);
+        let cells = &cells[..CELLS];
+        let mut tx = node.sign_payment(
+            TransactionBuilder::default()
+                .inputs(as_inputs(cells))
+                .outputs(as_outputs(cells))
+                .set_outputs_data(vec![packed::Bytes::default(); CELLS])
+                .build(),
+        );
+        let mut ids = HashSet::new();
+        let mut payload = 0;
+        loop {
+            node.submit_transaction(&tx);
+            ids.insert(tx.proposal_short_id());
+            payload += tx.data().total_size();
+            if payload > BATCH_BYTES {
+                break;
+            }
+            let inputs = (0..CELLS as u32)
+                .map(|index| packed::CellInput::new(packed::OutPoint::new(tx.hash(), index), 0))
+                .collect();
+            let next = tx.as_advanced_builder().set_inputs(inputs).build();
+            tx = node.sign_payment_from_parents(next, &[&tx]);
         }
-
-        assert!(proposal_ids.len() < 3000);
 
         let mut net = Net::new(
             self.name(),
-            node0.consensus(),
+            node.consensus(),
             vec![SupportProtocols::RelayV3],
         );
-
-        let tip = node0.get_tip_block_number();
-        let tip_hash = node0.rpc_client().get_block_hash(tip).unwrap();
-
-        let content = packed::GetBlockProposal::new_builder()
-            .block_hash(tip_hash)
-            .proposals(proposal_ids)
+        net.connect(node);
+        let request = packed::GetBlockProposal::new_builder()
+            .block_hash(node.get_tip_block().hash())
+            .proposals(ids.iter().cloned().collect::<Vec<_>>())
             .build();
-        let message = packed::RelayMessage::new_builder().set(content).build();
-
-        net.connect(node0);
-
-        net.send(node0, SupportProtocols::RelayV3, message.as_bytes());
-
-        assert!(
-            node0.rpc_client().get_banned_addresses().is_empty(),
-            "net should not banned"
+        net.send(
+            node,
+            SupportProtocols::RelayV3,
+            packed::RelayMessage::new_builder()
+                .set(request)
+                .build()
+                .as_bytes(),
         );
-        let res = net.should_receive(node0, |data| {
-            packed::RelayMessage::from_slice(data)
-                .map(|message| {
-                    if let packed::RelayMessageUnion::BlockProposal(inner) = message.to_enum() {
-                        inner.as_slice().len() < 1024 * 1024
-                    } else {
-                        false
-                    }
-                })
-                .unwrap_or(false)
-        });
 
-        assert!(
-            node0.rpc_client().get_banned_addresses().is_empty(),
-            "net should not banned"
-        );
-        assert!(res, "block proposal response size must less than 1M")
+        let mut batches = 0;
+        while !ids.is_empty() {
+            let (_, _, bytes) = net
+                .receive_timeout(node, Duration::from_secs(10))
+                .expect("timed out waiting for a block proposal batch");
+            let msg = packed::RelayMessage::from_slice(&bytes).unwrap();
+            if let packed::RelayMessageUnion::BlockProposal(batch) = msg.to_enum() {
+                assert!(
+                    batch
+                        .transactions()
+                        .into_iter()
+                        .map(|tx| tx.total_size())
+                        .sum::<usize>()
+                        <= BATCH_BYTES
+                );
+                for tx in batch.transactions() {
+                    assert!(ids.remove(&tx.into_view().proposal_short_id()));
+                }
+                batches += 1;
+            }
+        }
+        assert!(batches > 1);
+        assert!(node.rpc_client().get_banned_addresses().is_empty());
+    }
+
+    fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
+        config.tx_pool.max_ancestors_count = 256;
     }
 }

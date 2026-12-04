@@ -1,8 +1,8 @@
 //! Global state struct and start function
 use crate::errors::Error;
-use crate::extract_peer_id;
 #[cfg(not(target_family = "wasm"))]
 use crate::errors::P2PError;
+use crate::extract_peer_id;
 use crate::peer_registry::{ConnectionStatus, PeerRegistry};
 use crate::peer_store::{
     PeerStore,
@@ -39,7 +39,7 @@ use p2p::{
     context::{ServiceContext, SessionContext},
     error::{DialerErrorKind, ProtocolHandleErrorKind, SendErrorKind},
     multiaddr::{Multiaddr, Protocol},
-    secio::{PeerId, NoopKeyProvider},
+    secio::{NoopKeyProvider, PeerId},
     service::{
         ProtocolHandle, Service, ServiceAsyncControl, ServiceError, ServiceEvent, TargetProtocol,
         TargetSession,
@@ -93,7 +93,7 @@ pub struct NetworkState {
 mod state;
 
 mod events;
-pub use events::{EventHandler, ExitHandler, DefaultExitHandler};
+pub use events::{DefaultExitHandler, EventHandler, ExitHandler};
 
 /// Kryvon network service, use to start p2p network
 pub struct NetworkService {

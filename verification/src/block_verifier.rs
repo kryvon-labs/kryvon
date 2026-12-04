@@ -175,8 +175,11 @@ impl CellbaseVerifier {
         let cellbase_witness = CellbaseWitness::from_slice(&witness.raw_data())
             .map_err(|_| Error::from(CellbaseError::InvalidWitness))?;
         kryvon_crypto::transaction::validate_payment_output(
-            &kryvon_types::packed::CellOutput::new_builder().lock(cellbase_witness.lock()).build()
-        ).map_err(|_| Error::from(CellbaseError::InvalidWitnessLock))?;
+            &kryvon_types::packed::CellOutput::new_builder()
+                .lock(cellbase_witness.lock())
+                .build(),
+        )
+        .map_err(|_| Error::from(CellbaseError::InvalidWitnessLock))?;
         if ScriptHashType::try_from(cellbase_witness.lock().hash_type())
             .ok()
             .and_then(|hash_type| {

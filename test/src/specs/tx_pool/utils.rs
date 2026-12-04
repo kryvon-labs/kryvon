@@ -1,7 +1,5 @@
-use crate::Node;
+use crate::{Node, util::transaction::payment_chain};
 use kryvon_types::core::TransactionView;
-use kryvon_types::packed::{CellInput, OutPoint};
-use kryvon_types::prelude::*;
 
 /// `TxFamily` used to represent a set of relative transactions,
 /// `TxFamily.get(0)` is the parent of `TxFamily.get(1)`,
@@ -12,27 +10,6 @@ pub struct TxFamily {
 }
 
 impl TxFamily {
-    pub fn init(ancestor_transaction: TransactionView) -> Self {
-        const FAMILY_PEOPLES: usize = 5;
-
-        let mut transactions = vec![ancestor_transaction];
-        while transactions.len() < FAMILY_PEOPLES {
-            let parent = transactions.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            transactions.push(child);
-        }
-
-        TxFamily { transactions }
-    }
-
     pub fn get(&self, index: usize) -> &TransactionView {
         self.transactions
             .get(index)
@@ -70,7 +47,9 @@ pub fn prepare_tx_family(node: &Node) -> TxFamily {
     let ancestor = node.new_transaction_spend_tip_cellbase();
     node.mine(node.consensus().cellbase_maturity().index());
 
-    TxFamily::init(ancestor)
+    TxFamily {
+        transactions: payment_chain(node, ancestor, 5),
+    }
 }
 
 fn print_proposals_in_window(node: &Node) {

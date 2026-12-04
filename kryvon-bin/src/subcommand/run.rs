@@ -12,7 +12,6 @@ use kryvon_resource::{Resource, TemplateContext};
 
 use kryvon_stop_handler::{broadcast_exit_signals, wait_all_kryvon_services_exit};
 
-
 pub fn run(
     args: RunArgs,
     version: Version,

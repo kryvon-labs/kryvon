@@ -15,7 +15,10 @@ impl NetworkState {
             .filter_map(|mut addr| match multiaddr_to_socketaddr(&addr) {
                 Some(socket_addr) if !is_reachable(socket_addr.ip()) => None,
                 _ => {
-                    addr = addr.iter().filter(|part| !matches!(part, Protocol::P2P(_))).collect();
+                    addr = addr
+                        .iter()
+                        .filter(|part| !matches!(part, Protocol::P2P(_)))
+                        .collect();
                     Some(addr)
                 }
             })
@@ -69,7 +72,10 @@ impl NetworkState {
             .filter_map(|mut addr| match multiaddr_to_socketaddr(&addr) {
                 Some(socket_addr) if !is_reachable(socket_addr.ip()) => None,
                 _ => {
-                    addr = addr.iter().filter(|part| !matches!(part, Protocol::P2P(_))).collect();
+                    addr = addr
+                        .iter()
+                        .filter(|part| !matches!(part, Protocol::P2P(_)))
+                        .collect();
                     Some(addr)
                 }
             })
@@ -289,14 +295,25 @@ impl NetworkState {
         let peer_id = peer_id.as_ref().unwrap();
 
         let listened = self.listened_addrs.read();
-        let is_self = self.config.listen_addresses.iter().chain(listened.iter())
-            .chain(self.config.public_addresses.iter()).any(|local| {
+        let is_self = self
+            .config
+            .listen_addresses
+            .iter()
+            .chain(listened.iter())
+            .chain(self.config.public_addresses.iter())
+            .any(|local| {
                 extract_peer_id(local).as_ref() == Some(peer_id)
-                    || multiaddr_to_socketaddr(local).zip(multiaddr_to_socketaddr(addr))
-                        .is_some_and(|(listen, target)| listen.port() == target.port()
-                            && listen.ip().is_unspecified() && target.ip().is_loopback())
+                    || multiaddr_to_socketaddr(local)
+                        .zip(multiaddr_to_socketaddr(addr))
+                        .is_some_and(|(listen, target)| {
+                            listen.port() == target.port()
+                                && listen.ip().is_unspecified()
+                                && target.ip().is_loopback()
+                        })
             });
-        if is_self { return false; }
+        if is_self {
+            return false;
+        }
         drop(listened);
 
         let peer_in_registry = self.with_peer_registry(|reg| {
@@ -427,4 +444,3 @@ impl NetworkState {
         self.active.load(Ordering::Acquire)
     }
 }
-

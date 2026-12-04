@@ -2,8 +2,13 @@ use crate::StatusCode;
 use crate::relayer::get_transactions_process::GetTransactionsProcess;
 use crate::relayer::tests::helper::{MockProtocolContext, build_chain, new_transaction};
 use kryvon_network::{PeerIndex, SupportProtocols};
-use kryvon_types::packed;
+use kryvon_store::ChainStore;
+use kryvon_test_chain_utils::sign_payment;
 use kryvon_types::prelude::*;
+use kryvon_types::{
+    core::{Capacity, TransactionBuilder},
+    packed,
+};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -57,8 +62,31 @@ fn test_duplicate() {
 
 #[test]
 fn test_fetch_transactions_by_hash() {
-    let (_chain, relayer, always_success_out_point) = build_chain(5);
-    let tx = new_transaction(&relayer, 1, &always_success_out_point);
+    let (_chain, relayer, _) = build_chain(5);
+    let shared = relayer.shared.shared();
+    let tip = shared.store().get_tip_header().unwrap();
+    let block = shared.store().get_block(&tip.hash()).unwrap();
+    let parent = &block.transactions()[0];
+    let (output, data) = parent.output_with_data(0).unwrap();
+    let resolved = packed::ResolvedInput::new_builder()
+        .output(output.clone())
+        .data(data.pack())
+        .build();
+    let amount = Capacity::from(output.capacity())
+        .safe_sub(Capacity::shannons(1_000))
+        .unwrap();
+    let payment = TransactionBuilder::default()
+        .input(packed::CellInput::new(parent.output_pts()[0].clone(), 0))
+        .output(output.as_builder().capacity(amount).build())
+        .output_data(packed::Bytes::default())
+        .build();
+    let tx = sign_payment(
+        &payment.data(),
+        &[resolved].into_iter().collect(),
+        &shared.consensus().genesis_hash(),
+    )
+    .unwrap()
+    .into_view();
     let tx_hash = tx.hash();
     let alternate_hash = alternate_hash(&tx_hash);
     assert_eq!(

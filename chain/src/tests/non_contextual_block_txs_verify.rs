@@ -133,13 +133,10 @@ fn non_contextual_block_txs_verify() {
         .output_data(Bytes::new())
         .build();
 
-
-
     let genesis_block = BlockBuilder::default()
         .transaction(always_success_tx)
         .transaction(issue_tx.clone())
         .compact_target(DIFF_TWO)
-        
         .build();
 
     let consensus = ConsensusBuilder::default()

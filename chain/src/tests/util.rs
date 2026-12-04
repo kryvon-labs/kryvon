@@ -52,7 +52,6 @@ pub(crate) fn start_chain_with_tx_pool_config(
             .collect();
 
         let genesis_block = BlockBuilder::default()
-            
             .compact_target(DIFF_TWO)
             .transaction(tx)
             .transactions(transactions)

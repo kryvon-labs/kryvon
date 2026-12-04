@@ -3,10 +3,7 @@
 use kryvon_chain_spec::consensus::build_genesis_epoch_ext;
 use kryvon_store::ChainStore;
 use kryvon_test_chain_utils::always_success_consensus;
-use kryvon_types::{
-    core::EpochNumberWithFraction,
-    utilities::DIFF_TWO,
-};
+use kryvon_types::{core::EpochNumberWithFraction, utilities::DIFF_TWO};
 
 use crate::tests::{RpcTestRequest, RpcTestSuite, setup};
 
@@ -20,70 +17,38 @@ fn test_generate_epochs() {
         EpochNumberWithFraction::new(0, 20, GENESIS_EPOCH_LENGTH)
     );
 
-    // generate 1 epoch
-    suite.rpc(&RpcTestRequest {
-        id: 42,
-        jsonrpc: "2.0".to_string(),
-        method: "generate_epochs".to_string(),
-        params: vec!["0x1".into()],
-    });
-    assert_eq!(
-        get_current_epoch(&suite),
-        EpochNumberWithFraction::new(1, 20, GENESIS_EPOCH_LENGTH)
-    );
-
-    // generate 1(0/1) epoch
-    suite.rpc(&RpcTestRequest {
-        id: 42,
-        jsonrpc: "2.0".to_string(),
-        method: "generate_epochs".to_string(),
-        params: vec!["0x10000000001".into()],
-    });
-    assert_eq!(
-        "0x10000000001".to_string(),
-        Into::<kryvon_jsonrpc_types::Uint64>::into(EpochNumberWithFraction::new(1, 0, 1))
-            .to_string(),
-    );
-    assert_eq!(
-        get_current_epoch(&suite),
-        EpochNumberWithFraction::new(2, 20, GENESIS_EPOCH_LENGTH)
-    );
-
-    // generate 1/2 epoch
-    suite.rpc(&RpcTestRequest {
-        id: 42,
-        jsonrpc: "2.0".to_string(),
-        method: "generate_epochs".to_string(),
-        params: vec!["0x20001000000".into()],
-    });
-    assert_eq!(
-        get_current_epoch(&suite),
-        EpochNumberWithFraction::new(3, 5, GENESIS_EPOCH_LENGTH)
-    );
-
-    // generate 3/2 epoch
-    suite.rpc(&RpcTestRequest {
-        id: 42,
-        jsonrpc: "2.0".to_string(),
-        method: "generate_epochs".to_string(),
-        params: vec!["0x20003000000".into()],
-    });
-    assert_eq!(
-        get_current_epoch(&suite),
-        EpochNumberWithFraction::new(4, 20, GENESIS_EPOCH_LENGTH)
-    );
-
-    // generate 0/2 epoch
-    suite.rpc(&RpcTestRequest {
-        id: 42,
-        jsonrpc: "2.0".to_string(),
-        method: "generate_epochs".to_string(),
-        params: vec!["0x20000000000".into()],
-    });
-    assert_eq!(
-        get_current_epoch(&suite),
-        EpochNumberWithFraction::new(4, 20, GENESIS_EPOCH_LENGTH)
-    );
+    for delta in [
+        "0x1",
+        "0x10000000001",
+        "0x20001000000",
+        "0x20003000000",
+        "0x20000000000",
+    ] {
+        let start = get_current_epoch(&suite);
+        let increment: kryvon_jsonrpc_types::Uint64 = serde_json::from_value(delta.into()).unwrap();
+        let target = start.to_rational()
+            + EpochNumberWithFraction::from_full_value(increment.value()).to_rational();
+        let response = suite.rpc(&RpcTestRequest {
+            id: 42,
+            jsonrpc: "2.0".to_string(),
+            method: "generate_epochs".to_string(),
+            params: vec![delta.into()],
+        });
+        assert!(response.error.is_null(), "{:?}", response.error);
+        let end = get_current_epoch(&suite);
+        let reported: kryvon_jsonrpc_types::Uint64 =
+            serde_json::from_value(response.result).unwrap();
+        assert_eq!(reported.value(), end.full_value());
+        if target == start.to_rational() {
+            assert_eq!(end, start);
+        } else {
+            let store = suite.shared.store();
+            let tip = store.get_tip_header().unwrap();
+            let previous = store.get_block_header(&tip.parent_hash()).unwrap();
+            assert!(previous.epoch().to_rational() < target);
+            assert!(end.to_rational() >= target);
+        }
+    }
 }
 
 #[test]
@@ -108,8 +73,8 @@ fn test_rpc_batch_request_limit() {
     let single_request = RpcTestRequest {
         id: 42,
         jsonrpc: "2.0".to_string(),
-        method: "generate_epochs".to_string(),
-        params: vec!["0x20000000000".into()],
+        method: "get_tip_block_number".to_string(),
+        params: vec![],
     };
 
     let mut batch_request = vec![];

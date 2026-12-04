@@ -104,7 +104,6 @@ fn gen_block(
         .number(number)
         .compact_target(epoch.compact_target())
         .nonce(nonce)
-        
         .extension(Some(bytes))
         .build()
 }

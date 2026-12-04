@@ -14,13 +14,23 @@ use std::time::{Duration, Instant};
 #[test]
 fn peer_claims_cannot_bypass_address_whitelists() {
     let claim = PeerId::random().to_base58();
-    let reserved: Multiaddr = format!("/ip4/192.0.2.1/tcp/8115/p2p/{claim}").parse().unwrap();
-    let attacker: Multiaddr = format!("/ip4/192.0.2.2/tcp/8115/p2p/{claim}").parse().unwrap();
+    let reserved: Multiaddr = format!("/ip4/192.0.2.1/tcp/8115/p2p/{claim}")
+        .parse()
+        .unwrap();
+    let attacker: Multiaddr = format!("/ip4/192.0.2.2/tcp/8115/p2p/{claim}")
+        .parse()
+        .unwrap();
     let mut peers = PeerRegistry::new(3, 3, true, vec![reserved.clone()], true);
     let mut store = PeerStore::default();
-    assert!(peers.accept_peer(attacker, 1.into(), RawSessionType::Inbound, &mut store).is_err());
+    assert!(
+        peers
+            .accept_peer(attacker, 1.into(), RawSessionType::Inbound, &mut store)
+            .is_err()
+    );
     let inbound: Multiaddr = "/ip4/192.0.2.1/tcp/52000".parse().unwrap();
-    peers.accept_peer(inbound, 2.into(), RawSessionType::Inbound, &mut store).unwrap();
+    peers
+        .accept_peer(inbound, 2.into(), RawSessionType::Inbound, &mut store)
+        .unwrap();
     let plain: Multiaddr = "/ip4/192.0.2.1/tcp/8115".parse().unwrap();
     assert_eq!(extract_peer_id(&plain), extract_peer_id(&reserved));
 }

@@ -22,8 +22,7 @@ use kryvon_verification::cache::{
     TxVerificationCacheLookup, VerifyCacheKey,
 };
 use kryvon_verification::{
-    BlockErrorKind, CellbaseError, CommitError, ContextualTransactionVerifier,
-    UnknownParentError,
+    BlockErrorKind, CellbaseError, CommitError, ContextualTransactionVerifier, UnknownParentError,
 };
 use kryvon_verification::{BlockTransactionsError, EpochError, TxVerifyEnv};
 use kryvon_verification_traits::Switch;
@@ -53,11 +52,9 @@ impl<CS: ChainStore> VerifyContext<CS> {
         VerifyContext { store, consensus }
     }
 
-    fn finalize_block_reward(
-        &self,
-        parent: &HeaderView,
-    ) -> Result<(Script, BlockReward), Error> {
-        RewardCalculator::new(&self.consensus, self.store.as_ref()).block_reward_to_finalize(parent)
+    fn finalize_block_reward(&self, parent: &HeaderView) -> Result<(Script, BlockReward), Error> {
+        RewardCalculator::new(&self.consensus, self.store.as_ref())
+            .block_reward_to_finalize(parent)
             .map_err(|e| Error::from(InternalErrorKind::CapacityOverflow.other(e)))
     }
 }
@@ -604,7 +601,6 @@ impl<'a, CS: ChainStore + 'static, MS: MMRStore<HeaderDigest>> ContextualBlockVe
         if !self.switch.disable_two_phase_commit() {
             TwoPhaseCommitVerifier::new(&self.context, block).verify()?;
         }
-
 
         if !self.switch.disable_reward() {
             RewardVerifier::new(&self.context, resolved, &parent).verify()?;

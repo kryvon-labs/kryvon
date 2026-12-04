@@ -259,6 +259,9 @@ impl MinerRpc for MinerRpcImpl {
 
     fn submit_block(&self, work_id: String, block: Block) -> Result<H256> {
         let block: packed::Block = block.into();
+        // Unverified blocks can reach storage before contextual verification.
+        packed::BlockReader::verify(block.as_slice(), true)
+            .map_err(|err| handle_submit_error(&work_id, &err))?;
         let block: Arc<core::BlockView> = Arc::new(block.into_view());
         let header = block.header();
         debug!(

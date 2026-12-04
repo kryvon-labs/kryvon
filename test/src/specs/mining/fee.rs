@@ -1,20 +1,11 @@
 use crate::assertion::reward_assertion::*;
 use crate::generic::{GetCommitTxIds, GetProposalTxIds};
-use crate::util::cell::{as_input, gen_spendable};
+use crate::util::cell::gen_spendable;
 use crate::util::check::is_transaction_committed;
 use crate::util::transaction::always_success_transaction;
 use crate::{DEFAULT_TX_PROPOSAL_WINDOW, FINALIZATION_DELAY_LENGTH};
 use crate::{Node, Spec};
-use kryvon_types::core::TransactionBuilder;
-use kryvon_types::packed::CellOutput;
-use kryvon_types::packed::OutPoint;
-use kryvon_types::packed::{Bytes, CellInput};
-use kryvon_types::prelude::*;
-use kryvon_types::{
-    core::{Capacity, capacity_bytes},
-    packed::CellOutputBuilder,
-};
-use rand::{Rng, thread_rng};
+use kryvon_types::core::{Capacity, capacity_bytes};
 
 pub struct FeeOfTransaction;
 
@@ -68,28 +59,13 @@ impl Spec for FeeOfMaxBlockProposalsLimit {
     //      `block[i + 1 + FINALIZATION_DELAY_LENGTH]`
 
     fn run(&self, nodes: &mut Vec<Node>) {
-        let mut rng = thread_rng();
         let node = &nodes[0];
         let max_block_proposals_limit = node.consensus().max_block_proposals_limit();
         let cells = gen_spendable(node, max_block_proposals_limit as usize);
         let txs: Vec<_> = cells
-            .into_iter()
-            .map(|cell| {
-                let minimal_capacity = cell.occupied_capacity().unwrap().as_u64();
-                let maximal_capacity = cell.capacity().as_u64();
-                let random_capacity = rng.gen_range(minimal_capacity..=maximal_capacity);
-                let output = CellOutput::new_builder()
-                    .capacity(random_capacity)
-                    .lock(cell.cell_output.lock())
-                    .type_(cell.cell_output.type_())
-                    .build();
-                TransactionBuilder::default()
-                    .input(as_input(&cell))
-                    .output(output)
-                    .output_data(Bytes::default())
-                    .cell_dep(node.always_success_cell_dep())
-                    .build()
-            })
+            .iter()
+            .take(max_block_proposals_limit as usize)
+            .map(|cell| always_success_transaction(node, cell))
             .collect();
 
         txs.iter().for_each(|tx| {
@@ -98,7 +74,7 @@ impl Spec for FeeOfMaxBlockProposalsLimit {
 
         let proposed = node.mine_with_blocking(|template| template.proposals.len() != txs.len());
         node.mine_with_blocking(|template| template.number.value() != (proposed + 1));
-        node.mine_with_blocking(|template| template.transactions.len() != txs.len());
+        node.mine(3 + FINALIZATION_DELAY_LENGTH);
 
         assert_eq!(
             node.get_block_by_number(proposed)
@@ -122,30 +98,15 @@ impl Spec for FeeOfMultipleMaxBlockProposalsLimit {
     //      contains `MAX_BLOCK_PROPOSALS_LIMIT` transactions
 
     fn run(&self, nodes: &mut Vec<Node>) {
-        let mut rng = thread_rng();
         let node = &nodes[0];
         let max_block_proposals_limit = node.consensus().max_block_proposals_limit();
 
         let multiple = 3;
         let cells = gen_spendable(node, multiple * max_block_proposals_limit as usize);
         let txs: Vec<_> = cells
-            .into_iter()
-            .map(|cell| {
-                let minimal_capacity = cell.occupied_capacity().unwrap().as_u64();
-                let maximal_capacity = cell.capacity().as_u64();
-                let random_capacity = rng.gen_range(minimal_capacity..=maximal_capacity);
-                let output = CellOutput::new_builder()
-                    .capacity(random_capacity)
-                    .lock(cell.cell_output.lock())
-                    .type_(cell.cell_output.type_())
-                    .build();
-                TransactionBuilder::default()
-                    .input(as_input(&cell))
-                    .output(output)
-                    .output_data(Bytes::default())
-                    .cell_dep(node.always_success_cell_dep())
-                    .build()
-            })
+            .iter()
+            .take(multiple * max_block_proposals_limit as usize)
+            .map(|cell| always_success_transaction(node, cell))
             .collect();
         txs.iter().for_each(|tx| {
             node.submit_transaction(tx);
@@ -255,26 +216,14 @@ impl Spec for MalformedTx {
         node0.mine_until_out_bootstrap_period();
         let tx0 = node0.new_transaction_spend_tip_cellbase();
 
-        let output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(1000))
-            .build();
-
-        let child = tx0
-            .as_advanced_builder()
-            .set_inputs(vec![{
-                CellInput::new_builder()
-                    .previous_output(OutPoint::new(tx0.hash(), 0))
-                    .build()
-            }])
-            .set_outputs(vec![output])
-            .build();
-
         let ret = node0
             .rpc_client()
             .send_transaction_result(tx0.data().into());
         assert!(ret.is_ok());
 
         node0.mine_until_transaction_confirm(&tx0.hash());
+
+        let child = node0.new_transaction_with_since_capacity(tx0.hash(), 0, capacity_bytes!(1000));
 
         let ret = node0
             .rpc_client()
@@ -283,8 +232,9 @@ impl Spec for MalformedTx {
         assert!(ret.is_err());
         let message = ret.unwrap_err().to_string();
         assert!(
-            message.contains("Malformed Overflow transaction")
-                && message.contains("expect (outputs capacity) <= (inputs capacity)")
+            message.contains("Malformed OccupiedCapacity: overflow transaction")
+                && message.contains("expect (outputs capacity) <= (inputs capacity)"),
+            "{message}"
         );
     }
 }

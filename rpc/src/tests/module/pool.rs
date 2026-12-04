@@ -1,17 +1,15 @@
 use kryvon_store::ChainStore;
-use kryvon_test_chain_utils::{
-    always_success_cell, always_success_consensus, kryvon_testnet_consensus,
-};
+use kryvon_test_chain_utils::{always_success_consensus, kryvon_testnet_consensus};
 use kryvon_types::{
-    core::{self, Capacity, TransactionBuilder},
-    packed::{self, CellDep, CellInput, CellOutputBuilder, OutPoint},
+    core::{self, Capacity},
+    packed::{self, CellInput, OutPoint},
     prelude::*,
 };
 use serde_json::json;
 
 use crate::{
     module::pool::WellKnownScriptsOnlyValidator,
-    tests::{RpcTestRequest, always_success_transaction, setup},
+    tests::{RpcTestRequest, setup::setup_rpc_test_suite, spend_for_pool_test},
 };
 
 #[test]
@@ -61,36 +59,20 @@ fn test_default_outputs_validator() {
 #[test]
 #[ignore]
 fn test_send_transaction_exceeded_maximum_ancestors_count() {
-    const MAX_ANCESTORS_COUNT: u64 = 1000;
-
-    let suite = setup(always_success_consensus());
-
+    const MAX_ANCESTORS_COUNT: usize = 3;
+    let consensus = always_success_consensus();
+    let genesis = consensus.genesis_hash();
+    let config = kryvon_app_config::TxPoolConfig {
+        max_ancestors_count: MAX_ANCESTORS_COUNT,
+        ..Default::default()
+    };
+    let suite = setup_rpc_test_suite(20, Some(consensus), config);
     let store = suite.shared.store();
     let tip = store.get_tip_header().unwrap();
-    let tip_block = store.get_block(&tip.hash()).unwrap();
-    let mut parent_tx_hash = tip_block.transactions().first().unwrap().hash();
+    let mut parent = store.get_block(&tip.hash()).unwrap().transactions()[0].clone();
 
-    // generate 2000 child-spends-parent txs
-    for i in 0..(MAX_ANCESTORS_COUNT + 1) {
-        let input = CellInput::new(OutPoint::new(parent_tx_hash.clone(), 0), 0);
-        let output = CellOutputBuilder::default()
-            .capacity(
-                Capacity::bytes(1000)
-                    .unwrap()
-                    .safe_sub(Capacity::shannons(i * 41 * 1000))
-                    .unwrap(),
-            )
-            .lock(always_success_cell().2.clone())
-            .build();
-        let cell_dep = CellDep::new_builder()
-            .out_point(OutPoint::new(always_success_transaction().hash(), 0))
-            .build();
-        let tx = TransactionBuilder::default()
-            .input(input)
-            .output(output)
-            .output_data(packed::Bytes::default())
-            .cell_dep(cell_dep)
-            .build();
+    for i in 0..=MAX_ANCESTORS_COUNT {
+        let tx = spend_for_pool_test(&parent, &genesis);
         let new_tx: kryvon_jsonrpc_types::Transaction = tx.data().into();
         let response = suite.rpc(&RpcTestRequest {
             id: 42,
@@ -98,17 +80,19 @@ fn test_send_transaction_exceeded_maximum_ancestors_count() {
             method: "send_transaction".to_string(),
             params: vec![json!(new_tx), json!("passthrough")],
         });
-        if i != MAX_ANCESTORS_COUNT {
-            assert_eq!(response.error.to_string(), "null".to_string());
+        if i < MAX_ANCESTORS_COUNT {
+            assert!(response.error.is_null(), "{:?}", response.error);
         } else {
             assert!(
                 response
                     .error
                     .to_string()
-                    .contains("ExceededMaximumAncestorsCount")
+                    .contains("PoolRejectedTransactionByMaxAncestorsCountLimit"),
+                "{:?}",
+                response.error,
             );
         }
-        parent_tx_hash = tx.hash();
+        parent = tx;
     }
 }
 
@@ -124,7 +108,12 @@ fn build_tx(
         .build();
     core::TransactionBuilder::default()
         .input(CellInput::new(OutPoint::new([1; 32].pack(), 0), 0))
-        .output(packed::CellOutput::new_builder().capacity(Capacity::shannons(730_000_000)).lock(lock).build())
+        .output(
+            packed::CellOutput::new_builder()
+                .capacity(Capacity::shannons(730_000_000))
+                .lock(lock)
+                .build(),
+        )
         .output_data(packed::Bytes::default())
         .build()
 }

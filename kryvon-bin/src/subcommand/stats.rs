@@ -47,7 +47,9 @@ impl Statics {
         let to = args.to.unwrap_or(tip_number);
 
         if from >= to {
-            eprintln!("No blocks in stats range ({from}, {to}]. Chain tip is at height {tip_number}.");
+            eprintln!(
+                "No blocks in stats range ({from}, {to}]. Chain tip is at height {tip_number}."
+            );
             return Err(ExitCode::Cli);
         }
 

@@ -281,4 +281,3 @@ impl ServiceHandle for EventHandler {
         }
     }
 }
-

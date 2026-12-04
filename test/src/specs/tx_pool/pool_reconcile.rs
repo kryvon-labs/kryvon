@@ -2,15 +2,12 @@ use crate::node::waiting_for_sync;
 use crate::node::{connect_all, disconnect_all};
 use crate::util::check::is_transaction_proposed;
 use crate::util::mining::out_ibd_mode;
+use crate::util::transaction::payment_chain;
 use crate::{Node, Spec};
 use kryvon_jsonrpc_types::ProposalShortId;
 use kryvon_logger::info;
 use kryvon_types::core::{Capacity, FeeRate, capacity_bytes};
-use kryvon_types::packed::CellOutputBuilder;
-use kryvon_types::{
-    packed::{self, CellInput, OutPoint},
-    prelude::*,
-};
+use kryvon_types::packed;
 
 pub struct PoolReconcile;
 
@@ -78,20 +75,7 @@ impl Spec for PoolResolveConflictAfterReorg {
         info!("Use generated block's cellbase as tx input");
         let tx1 = node0.new_transaction_spend_tip_cellbase();
         // build txs chain
-        let mut txs = vec![tx1.clone()];
-        while txs.len() < 3 {
-            let parent = txs.last().unwrap();
-            let child = parent
-                .as_advanced_builder()
-                .set_inputs(vec![{
-                    CellInput::new_builder()
-                        .previous_output(OutPoint::new(parent.hash(), 0))
-                        .build()
-                }])
-                .set_outputs(vec![parent.output(0).unwrap()])
-                .build();
-            txs.push(child);
-        }
+        let txs = payment_chain(node0, tx1.clone(), 3);
         assert_eq!(txs.len(), 3);
 
         info!("Disconnect nodes");
@@ -159,19 +143,8 @@ impl Spec for PoolResolveConflictAfterReorg {
             assert!(is_transaction_proposed(node0, tx));
         }
 
-        let conflict_tx = tx1
-            .as_advanced_builder()
-            .set_inputs(vec![{
-                CellInput::new_builder()
-                    .previous_output(OutPoint::new(tx1.hash(), 0))
-                    .build()
-            }])
-            .set_outputs(vec![
-                CellOutputBuilder::default()
-                    .capacity(capacity_bytes!(99))
-                    .build(),
-            ])
-            .build();
+        let conflict_tx =
+            node0.new_transaction_with_since_capacity(tx1.hash(), 0, capacity_bytes!(99));
 
         let ret = node0
             .rpc_client()

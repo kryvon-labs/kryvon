@@ -67,7 +67,8 @@ impl PeerId {
         inner[..code.len()].copy_from_slice(code);
         inner[code.len()] = SHA256_SIZE;
 
-        inner[header_len..].copy_from_slice(ring::digest::digest(&ring::digest::SHA256, seed).as_ref());
+        inner[header_len..]
+            .copy_from_slice(ring::digest::digest(&ring::digest::SHA256, seed).as_ref());
         PeerId { inner }
     }
 
@@ -127,7 +128,9 @@ impl ::std::str::FromStr for PeerId {
 
     #[inline]
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.len() > 64 { return Err(Error::WrongLength); }
+        if s.len() > 64 {
+            return Err(Error::WrongLength);
+        }
         let bytes = bs58::decode(s).into_vec().map_err(|_| Error::InvalidData)?;
         PeerId::from_bytes(bytes)
     }
@@ -158,4 +161,3 @@ impl fmt::Display for Error {
 }
 
 impl ::std::error::Error for Error {}
-

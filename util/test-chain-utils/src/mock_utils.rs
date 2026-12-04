@@ -176,4 +176,3 @@ pub fn create_transaction_with_out_point(out_point: OutPoint, unique_data: u8) -
         .input(CellInput::new(out_point, 0))
         .build()
 }
-

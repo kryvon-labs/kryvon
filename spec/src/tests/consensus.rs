@@ -34,15 +34,11 @@ impl EpochProvider for DummyEpochProvider {
 
 use kryvon_traits::{BlockEpoch, EpochProvider};
 use kryvon_types::{
-    core::{
-        BlockExt, BlockNumber, EpochExt, HeaderBuilder, HeaderView,
-    },
+    core::{BlockExt, BlockNumber, EpochExt, HeaderBuilder, HeaderView},
     packed::Byte32,
 };
 
-use crate::consensus::{
-    ConsensusBuilder,
-};
+use crate::consensus::ConsensusBuilder;
 
 #[test]
 fn sixty_second_epoch_bounds_and_difficulty_vectors() {
@@ -115,4 +111,3 @@ fn dummy_dev_epoch_stays_at_ten_blocks() {
     assert_eq!(next.length(), 10);
     assert_eq!(next.compact_target(), target);
 }
-

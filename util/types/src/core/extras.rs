@@ -114,9 +114,6 @@ impl EpochExt {
         self.number
     }
 
-
-
-
     /// Returns the previous epoch's hash rate.
     pub fn previous_epoch_hash_rate(&self) -> &U256 {
         &self.previous_epoch_hash_rate
@@ -151,8 +148,6 @@ impl EpochExt {
         self.number = number;
     }
 
-
-
     /// Sets the previous epoch's hash rate.
     pub fn set_previous_epoch_hash_rate(&mut self, previous_epoch_hash_rate: U256) {
         self.previous_epoch_hash_rate = previous_epoch_hash_rate;
@@ -175,8 +170,6 @@ impl EpochExt {
     pub fn set_length(&mut self, length: BlockNumber) {
         self.length = length;
     }
-
-
 
     /// Sets the compact difficulty target.
     pub fn set_compact_target(&mut self, compact_target: u32) {
@@ -202,7 +195,6 @@ impl EpochExt {
         0 == self.number
     }
 
-
     /// Returns the epoch number with fraction for a given block number.
     pub fn number_with_fraction(&self, number: BlockNumber) -> EpochNumberWithFraction {
         debug_assert!(
@@ -224,8 +216,6 @@ impl EpochExtBuilder {
         self.0.set_number(number);
         self
     }
-
-
 
     pub fn previous_epoch_hash_rate(mut self, previous_epoch_hash_rate: U256) -> Self {
         self.0

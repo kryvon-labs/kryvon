@@ -2,6 +2,34 @@
 
 KRYVON is a public, permissionless, quantum-resistant layer-1 blockchain using proof of work and post-quantum SQIsign signatures.
 
+## Install a Prebuilt Binary
+
+The installer supports macOS Intel and Apple Silicon, and Linux x86-64 and ARM64
+with glibc 2.34 or newer, including Ubuntu 22.04+ and RHEL 9+. It verifies the
+download's SHA-256 checksum, installs or updates `~/.cargo/bin/kryvon`, and puts
+that directory first on your shell's PATH.
+
+```sh
+curl -fsSLo install-kryvon.sh https://github.com/kryvon-labs/kryvon/releases/latest/download/install.sh
+bash install-kryvon.sh
+```
+
+Open a new terminal and run `kryvon --version` and then `kryvon init --chain mainnet`
+from any directory. Run the installer again to update the executable. A running
+node needs a restart to use the updated executable.
+
+The [release workflow](.github/workflows/release.yml) runs checks and tests before
+packaging. Successful pushes to `main` publish a prerelease named
+`main-<full-commit-sha>`. A `vX.Y.Z` tag on a commit from `main` publishes a
+stable release. To install any specific published build, use its tag in both
+commands.
+
+```sh
+tag=v0.210.0
+curl -fsSLo install-kryvon.sh "https://github.com/kryvon-labs/kryvon/releases/download/$tag/install.sh"
+bash install-kryvon.sh "$tag"
+```
+
 ## Build from Source
 
 ### Install system dependencies
@@ -70,15 +98,29 @@ kryvon --version
 Add the `export PATH` line to `~/.zshrc` for zsh or `~/.bashrc` for Bash so new terminals can find `kryvon`. Run the `install` command again after rebuilding to update the installed binary.
 
 ## Quick Start
+### Initialize a new node
 
-Initialize mainnet once. You can then run KRYVON from any directory.
+Choose one initialization command before starting the node. You can run these commands from any directory.
+
+To enable mining, replace `YOUR_KRY1_WALLET_ADDRESS` with the full public `kry1…` address that should receive block rewards.
+
+```sh
+kryvon init --chain mainnet --ba-arg "YOUR_KRY1_WALLET_ADDRESS"
+```
+
+For a node without mining, use the standard initialization.
 
 ```sh
 kryvon init --chain mainnet
+```
+
+### Start the node
+
+```sh
 kryvon run
 ```
 
-In a second terminal, query the node for its current block height.
+If you enabled mining, run `kryvon miner` in a second terminal. To check the current block height, query the node from another terminal.
 
 ```sh
 curl -fsS -H 'content-type: application/json' \
@@ -86,7 +128,7 @@ curl -fsS -H 'content-type: application/json' \
   http://127.0.0.1:8114
 ```
 
-A fresh node returns `0x0` as the result. Press Ctrl+C to stop it and run `kryvon run` to restart it.
+A result of `0x0` means the node is at genesis. Press Ctrl+C in the node terminal to stop it and run `kryvon run` to restart it.
 
 KRYVON stores its config and data under `~/.kryvon` by default. To use an existing node, set `KRYVON_HOME` to its absolute directory in your shell startup file. The `-C` option selects a directory for a single command.
 
@@ -101,6 +143,27 @@ kryvon run --daemon
 ```
 
 Use `kryvon daemon --check` to check its status and `kryvon daemon --stop` to stop it.
+
+For a node configured for mining, start the background node and the miner from one terminal.
+
+```sh
+kryvon run --daemon && kryvon miner
+```
+
+### Enable mining on an existing node
+
+If you initialized mainnet without a reward address, use your full public `kry1…` wallet address in this command on macOS or Linux. It prints the `[block_assembler]` section from a temporary config.
+
+```sh
+(
+  tmp_node=$(mktemp -d) || exit
+  trap 'rm -rf -- "$tmp_node"' EXIT
+  kryvon -C "$tmp_node" init --chain mainnet --ba-arg "YOUR_KRY1_WALLET_ADDRESS" >/dev/null &&
+    grep -Fx -A 4 '[block_assembler]' "$tmp_node/kryvon.toml"
+)
+```
+
+Paste the full output, including the `[block_assembler]` header, at the end of your node's `kryvon.toml`. Ensure the `[rpc]` section's `modules` list includes `Miner`, then restart the node and run `kryvon miner`.
 
 ## Windows with Docker Desktop
 

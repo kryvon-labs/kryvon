@@ -13,8 +13,8 @@ use kryvon_types::{
     bytes::Bytes,
     constants::{BLOCK_VERSION, TX_VERSION},
     core::{
-        BlockBuilder, BlockNumber, BlockView, Capacity, Cycle, EpochExt,
-        EpochNumberWithFraction, HeaderView, Ratio, TransactionBuilder, Version,
+        BlockBuilder, BlockNumber, BlockView, Capacity, Cycle, EpochExt, EpochNumberWithFraction,
+        HeaderView, Ratio, TransactionBuilder, Version,
     },
     h256,
     packed::{Byte32, CellInput, CellOutput, Script},
@@ -93,7 +93,6 @@ pub fn build_genesis_epoch_ext(
     epoch_duration_target: u64,
     genesis_orphan_rate: (u32, u32),
 ) -> EpochExt {
-
     let genesis_orphan_count =
         genesis_epoch_length * genesis_orphan_rate.0 as u64 / genesis_orphan_rate.1 as u64;
     let genesis_hash_rate = compact_to_difficulty(compact_target)
@@ -102,8 +101,6 @@ pub fn build_genesis_epoch_ext(
 
     EpochExt::new_builder()
         .number(0)
-
-
         .previous_epoch_hash_rate(genesis_hash_rate)
         .last_block_hash_in_previous_epoch(Byte32::zero())
         .start_number(0)
@@ -197,7 +194,6 @@ impl Consensus {
         self.genesis_hash.clone()
     }
 
-
     /// The maximum amount of uncles allowed for a block
     pub fn max_uncles_num(&self) -> usize {
         self.max_uncles_num
@@ -207,9 +203,6 @@ impl Consensus {
     pub fn min_difficulty(&self) -> U256 {
         self.genesis_block.difficulty()
     }
-
-
-
 
     /// The expected epoch_duration
     pub fn epoch_duration_target(&self) -> u64 {
@@ -230,7 +223,6 @@ impl Consensus {
     pub fn min_epoch_length(&self) -> BlockNumber {
         self.epoch_duration_target().div_ceil(MAX_BLOCK_INTERVAL)
     }
-
 
     /// The expected orphan_rate
     pub fn orphan_rate_target(&self) -> &RationalU256 {
@@ -354,8 +346,6 @@ impl Consensus {
                         let dummy_epoch_ext = epoch
                             .clone()
                             .into_builder()
-
-
                             .number(epoch.number() + 1)
                             .last_block_hash_in_previous_epoch(header.hash())
                             .start_number(header.number() + 1)
@@ -452,11 +442,8 @@ impl Consensus {
                             U256::one()
                         };
 
-
                         let epoch_ext = EpochExt::new_builder()
                             .number(epoch.number() + 1)
-
-
                             .previous_epoch_hash_rate(adjusted_last_epoch_hash_rate)
                             .last_block_hash_in_previous_epoch(header.hash())
                             .start_number(header.number() + 1)
@@ -480,7 +467,6 @@ impl Consensus {
     pub fn sqisign_lock_code_hash(&self) -> Byte32 {
         SQISIGN_LOCK_CODE_HASH.pack()
     }
-
 
     /// If the KRYVON block chain specification is for an public chain.
     pub fn is_public_chain(&self) -> bool {

@@ -1,4 +1,4 @@
-use crate::{Node, Spec};
+use crate::{Node, Spec, utils::wait_until};
 use kryvon_logger::info;
 
 pub struct PoolPersisted;
@@ -42,6 +42,12 @@ impl Spec for PoolPersisted {
         info!("Start node0");
         node0.start();
 
+        // The pool reports ready before it has replayed all persisted transactions.
+        assert!(
+            wait_until(30, || node0.get_tip_tx_pool_info().total_tx_size
+                == tx_pool_info_original.total_tx_size),
+            "Timed out replaying the persisted transaction pool"
+        );
         let tx_pool_info_reloaded = node0.get_tip_tx_pool_info();
         info!("TxPool should be same as before");
         info!("tx_pool_info_original: {:?}", tx_pool_info_original);

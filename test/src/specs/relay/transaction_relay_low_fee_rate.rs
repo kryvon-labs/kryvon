@@ -21,12 +21,14 @@ impl Spec for TransactionRelayLowFeeRate {
         let cells = gen_spendable(node0, 1);
         // As for `low_fee`, which is `inputs.total_capacity == outputs.total_capacity`,
         // so it is a low-fee-rate transaction in this case;
-        let low_fee = TransactionBuilder::default()
-            .input(as_input(&cells[0]))
-            .output(as_output(&cells[0]))
-            .output_data(Bytes::default())
-            .cell_dep(node0.always_success_cell_dep())
-            .build();
+        let low_fee = node0.sign_payment(
+            TransactionBuilder::default()
+                .input(as_input(&cells[0]))
+                .output(as_output(&cells[0]))
+                .output_data(Bytes::default())
+                .build(),
+        );
+        let minimum_fee = FeeRate(1_000).fee(low_fee.data().serialized_size_in_block() as u64);
 
         debug!("make sure node1 has the cell");
         waiting_for_sync(nodes);
@@ -37,7 +39,7 @@ impl Spec for TransactionRelayLowFeeRate {
             node1,
             0,
             10,
-            "Reject tx The min fee rate is 1000 shannons/KW, requiring a transaction fee of at least 242 shannons, but the fee provided is only 0"
+            &format!("Reject tx The min fee rate is {}, requiring a transaction fee of at least {} shannons, but the fee provided is only 0", FeeRate(1_000), minimum_fee.as_u64())
         )
         .is_some());
     }

@@ -183,6 +183,9 @@ proptest! {
 fn headers_omit_dao_and_reject_legacy_field() {
     let mut value = serde_json::to_value(crate::Header::default()).unwrap();
     assert!(value.get("dao").is_none());
-    value.as_object_mut().unwrap().insert("dao".into(), serde_json::json!("0x0000000000000000000000000000000000000000000000000000000000000000"));
+    value.as_object_mut().unwrap().insert(
+        "dao".into(),
+        serde_json::json!("0x0000000000000000000000000000000000000000000000000000000000000000"),
+    );
     assert!(serde_json::from_value::<crate::Header>(value).is_err());
 }

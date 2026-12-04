@@ -141,10 +141,8 @@ impl<'r> packed::TransactionReader<'r> {
     /// [`RawTransactionReader.calc_tx_hash()`]: struct.RawTransactionReader.html#method.calc_tx_hash
     /// [`self.raw()`]: #method.raw
     pub fn calc_tx_hash(&self) -> packed::Byte32 {
-        let bytes = self.as_slice();
-        if bytes.first() == Some(&1) {
-            let end = 3 + 33 * usize::from(bytes[1]) + 40 * usize::from(bytes[2]);
-            blake2b_256(&bytes[..end]).into()
+        if let Some(body) = crate::compact::raw_payment_bytes(self.as_slice()) {
+            blake2b_256(body).into()
         } else {
             self.raw().calc_tx_hash()
         }

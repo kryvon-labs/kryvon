@@ -40,20 +40,13 @@ impl MockChain {
             .witness(always_success_script.clone().into_witness())
             .build();
 
-
         let (shared, mut pack) = {
             let genesis = BlockView::new_advanced_builder()
                 .timestamp(unix_time_as_millis())
                 .compact_target(DIFF_TWO)
                 .transaction(always_success_tx)
-                
                 .build();
-            let epoch_ext = build_genesis_epoch_ext(
-                DIFF_TWO,
-                10,
-                4 * 60 * 60,
-                (1, 40),
-            );
+            let epoch_ext = build_genesis_epoch_ext(DIFF_TWO, 10, 4 * 60 * 60, (1, 40));
             let consensus = ConsensusBuilder::new(genesis, epoch_ext)
                 .cellbase_maturity(EpochNumberWithFraction::new(0, 0, 1))
                 .permanent_difficulty_in_dummy(true)
@@ -197,7 +190,11 @@ impl MockChain {
             .output_data(packed::Bytes::default())
             .build();
         let inputs = packed::ResolvedInputVec::new_builder()
-            .push(packed::ResolvedInput::new_builder().output(input_output).build())
+            .push(
+                packed::ResolvedInput::new_builder()
+                    .output(input_output)
+                    .build(),
+            )
             .build();
         sign_payment(&tx.data(), &inputs, &self.shared.genesis_hash())
             .unwrap()

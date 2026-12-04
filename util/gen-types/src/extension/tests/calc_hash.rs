@@ -41,7 +41,6 @@ fn uncles_hash() {
         .extra_hash(h256!(
             "0x0000000000000000000000000000000000000000000000000000000000000000"
         ))
-        
         .build();
     let uncle1_header = packed::Header::new_builder()
         .raw(uncle1_raw_header)
@@ -75,7 +74,6 @@ fn uncles_hash() {
         .extra_hash(h256!(
             "0x0000000000000000000000000000000000000000000000000000000000000000"
         ))
-        
         .build();
     let uncle2_header = packed::Header::new_builder()
         .raw(uncle2_raw_header)
@@ -107,7 +105,9 @@ fn empty_script_hash() {
 #[test]
 fn native_payment_script_hash() {
     let script = packed::Script::new_builder()
-        .code_hash(crate::core::SQISIGN_LOCK_CODE_HASH).args([0; 32]).build();
+        .code_hash(crate::core::SQISIGN_LOCK_CODE_HASH)
+        .args([0; 32])
+        .build();
     let expect = h256!("0x3b146f8138b2605067421b76c068abe4098265ea80c2a8e91988bc027dcd0baf");
     assert_eq!(script.calc_script_hash(), expect.into());
 }
@@ -125,7 +125,10 @@ fn dao_free_header_known_answer_and_legacy_size_rejection() {
     assert_eq!(packed::RawHeader::TOTAL_SIZE, 160);
     assert_eq!(packed::Header::TOTAL_SIZE, 176);
     assert_eq!(header.as_slice().len(), 176);
-    assert_eq!(header.calc_header_hash(), h256!("0xd7eeeceb16a16f21052718284fe847d7691920daccbf335f4b713b869f04b2a3").into());
+    assert_eq!(
+        header.calc_header_hash(),
+        h256!("0xd7eeeceb16a16f21052718284fe847d7691920daccbf335f4b713b869f04b2a3").into()
+    );
     assert!(packed::HeaderReader::verify(header.as_slice(), false).is_ok());
     assert!(packed::HeaderReader::verify(&[0; 208], false).is_err());
 }

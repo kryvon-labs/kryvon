@@ -107,7 +107,10 @@ fn test_retry_uncommitted_block_body() {
             .as_advanced_builder()
             .set_transactions(Vec::new())
             .build_unchecked(),
-        block.as_advanced_builder().extension(None).build_unchecked(),
+        block
+            .as_advanced_builder()
+            .extension(None)
+            .build_unchecked(),
     ];
     for body in incomplete_bodies {
         assert_eq!(body.hash(), hash);

@@ -1,13 +1,27 @@
-use crate::util::cell::{as_input, as_inputs, as_output, as_outputs};
+use crate::util::cell::{as_input, as_output};
 use crate::{Net, Node};
 use kryvon_jsonrpc_types::{RawTxPool, TxPoolEntries};
 use kryvon_network::SupportProtocols;
 use kryvon_types::{
     bytes::Bytes,
-    core::{TransactionBuilder, TransactionView, cell::CellMeta},
-    packed,
+    core::{Capacity, TransactionBuilder, TransactionView, cell::CellMeta},
+    packed::{self, CellInput, OutPoint},
     prelude::*,
 };
+
+pub fn payment_chain(node: &Node, first: TransactionView, count: usize) -> Vec<TransactionView> {
+    let mut transactions = Vec::with_capacity(count);
+    transactions.push(first);
+    while transactions.len() < count {
+        let parent = transactions.last().unwrap();
+        let tx = parent
+            .as_advanced_builder()
+            .set_inputs(vec![CellInput::new(OutPoint::new(parent.hash(), 0), 0)])
+            .build();
+        transactions.push(node.sign_payment_from_parents(tx, &[parent]));
+    }
+    transactions
+}
 
 pub fn always_success_transactions(node: &Node, cells: &[CellMeta]) -> Vec<TransactionView> {
     cells
@@ -17,34 +31,13 @@ pub fn always_success_transactions(node: &Node, cells: &[CellMeta]) -> Vec<Trans
 }
 
 pub fn always_success_transaction(node: &Node, cell: &CellMeta) -> TransactionView {
-    TransactionBuilder::default()
+    let amount = cell.capacity().safe_sub(Capacity::shannons(1_000)).unwrap();
+    let tx = TransactionBuilder::default()
         .input(as_input(cell))
-        .output(as_output(cell))
+        .output(as_output(cell).as_builder().capacity(amount).build())
         .output_data(Bytes::default())
-        .cell_dep(node.always_success_cell_dep())
-        .build()
-}
-
-pub fn always_success_transactions_with_rand_data(
-    node: &Node,
-    cells: &[CellMeta],
-) -> TransactionView {
-    let len = cells.len();
-    TransactionBuilder::default()
-        .inputs(as_inputs(cells))
-        .outputs(as_outputs(cells))
-        .set_outputs_data(
-            (0..len)
-                .map(|_| {
-                    (0..1600)
-                        .map(|_| rand::random::<u8>())
-                        .collect::<Vec<_>>()
-                        .into()
-                })
-                .collect::<Vec<packed::Bytes>>(),
-        )
-        .cell_dep(node.always_success_cell_dep())
-        .build()
+        .build();
+    node.sign_payment(tx)
 }
 
 pub fn send_tx(net: &Net, node: &Node, tx: TransactionView, cycles: u64) {

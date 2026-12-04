@@ -3,10 +3,7 @@ use crate::module::chain::CyclesEstimator;
 use async_trait::async_trait;
 use jsonrpc_core::Result;
 use jsonrpc_utils::rpc;
-use kryvon_jsonrpc_types::{
-    EstimateCycles, EstimateMode, Transaction,
-    Uint64,
-};
+use kryvon_jsonrpc_types::{EstimateCycles, EstimateMode, Transaction, Uint64};
 use kryvon_shared::shared::Shared;
 use kryvon_types::{core, packed};
 
@@ -168,7 +165,6 @@ impl ExperimentRpc for ExperimentRpcImpl {
         let tx: packed::Transaction = tx.into();
         CyclesEstimator::new(&self.shared).run(tx)
     }
-
 
     fn estimate_fee_rate(
         &self,

@@ -77,13 +77,10 @@ fn process_genesis_block() {
         .build();
     let always_success_tx = create_always_success_tx();
 
-
-
     let genesis_block = BlockBuilder::default()
         .transaction(tx.clone())
         .transaction(always_success_tx.clone())
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
-        
         .build();
 
     let consensus = ConsensusBuilder::default()
@@ -109,8 +106,7 @@ fn process_genesis_block() {
         .transaction(tx)
         .transaction(always_success_tx)
         // Difficulty is changed here
-        .compact_target(difficulty_to_compact(U256::from(999u64)) )
-        
+        .compact_target(difficulty_to_compact(U256::from(999u64)))
         .build();
     let result = chain_controller.blocking_process_block(Arc::new(different_genesis_block));
     assert!(result.is_err());
@@ -136,13 +132,10 @@ fn test_genesis_transaction_spend() {
 
     let genesis_tx_hash = root_hash.clone();
 
-
-
     let genesis_block = BlockBuilder::default()
         .transaction(tx)
         .transaction(always_success_tx)
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
-        
         .build();
 
     let consensus = ConsensusBuilder::default()
@@ -450,10 +443,8 @@ fn test_genesis_transaction_fetch() {
         .outputs_data(vec![Bytes::new().into(); 100])
         .build();
 
-
     let root_hash = tx.hash();
     let genesis_block = BlockBuilder::default()
-        
         .transaction(tx)
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
         .build();
@@ -581,7 +572,6 @@ fn prepare_context_chain(
 
         let transactions = vec![create_cellbase(&mock_store, shared.consensus(), &parent)];
 
-
         let new_block = BlockBuilder::default()
             .parent_hash(parent.hash())
             .number(parent.number() + 1)
@@ -589,7 +579,6 @@ fn prepare_context_chain(
             .timestamp(parent.timestamp() + timestep)
             .compact_target(epoch.compact_target())
             .transactions(transactions)
-            
             .build();
 
         chain_controller
@@ -614,7 +603,6 @@ fn prepare_context_chain(
 
         let transactions = vec![create_cellbase(&mock_store, shared.consensus(), &parent)];
 
-
         let new_block = BlockBuilder::default()
             .parent_hash(parent.hash())
             .uncles(uncles)
@@ -623,7 +611,6 @@ fn prepare_context_chain(
             .timestamp(parent.timestamp() + timestep)
             .compact_target(epoch.compact_target())
             .transactions(transactions)
-            
             .build();
 
         chain_controller
@@ -643,7 +630,6 @@ fn test_epoch_hash_rate_dampening() {
     let genesis_block = BlockBuilder::default()
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
         .transaction(cellbase)
-        
         .build();
 
     // last_difficulty 1000
@@ -729,11 +715,9 @@ fn test_epoch_hash_rate_dampening() {
 fn test_orphan_rate_estimation_overflow() {
     let cellbase = create_always_success_tx();
 
-
     let genesis_block = BlockBuilder::default()
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
         .transaction(cellbase)
-        
         .build();
 
     let mut consensus = ConsensusBuilder::default()
@@ -784,7 +768,6 @@ fn test_next_epoch_ext() {
     let genesis_block = BlockBuilder::default()
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
         .transaction(cellbase)
-        
         .build();
 
     let mut consensus = ConsensusBuilder::default()
@@ -837,7 +820,10 @@ fn test_next_epoch_ext() {
             compact_to_difficulty(epoch.compact_target())
         );
 
-        assert_eq!(kryvon_chain_spec::issuance::block_subsidy(400).as_u64(), 8_500_000_000);
+        assert_eq!(
+            kryvon_chain_spec::issuance::block_subsidy(400).as_u64(),
+            8_500_000_000
+        );
     }
 
     let (_chain_controller, shared, _genesis) = prepare_context_chain(consensus.clone(), 6, 20_000);

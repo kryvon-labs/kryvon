@@ -95,7 +95,6 @@ fn gen_block(parent_header: &HeaderView, nonce: u128, epoch: &EpochExt) -> Block
         .epoch(epoch.number_with_fraction(number))
         .compact_target(epoch.compact_target())
         .nonce(nonce)
-        
         .build();
 
     BlockBuilder::default()

@@ -16,88 +16,22 @@ RPC Module Pool for transaction memory pool.
 Submits a new transaction into the transaction pool. If the transaction is already in the
 pool, rebroadcast it to peers.
 
-Please note that `send_transaction` is an asynchronous process.
-The return of `send_transaction` does NOT indicate that the transaction have been fully verified.
-If you want to track the status of the transaction, please use the `get_transaction`rpc.
+Use the returned hash with `get_transaction` to track the payment status.
 
 ###### Params
 
-* `transaction` - The transaction.
+* `transaction` - A signed native SQIsign payment.
 * `outputs_validator` - Validates the transaction outputs before entering the tx-pool. (**Optional**, default is "passthrough").
 
 ###### Errors
 
-* [`PoolRejectedTransactionByOutputsValidator (-1102)`](../enum.RPCError.html#variant.PoolRejectedTransactionByOutputsValidator) - The transaction is rejected by the validator specified by `outputs_validator`. If you really want to send transactions with advanced scripts, please set `outputs_validator` to "passthrough".
+* [`PoolRejectedTransactionByOutputsValidator (-1102)`](../enum.RPCError.html#variant.PoolRejectedTransactionByOutputsValidator) - The transaction is rejected by the validator specified by `outputs_validator`. Native SQIsign payment outputs are required.
 * [`PoolRejectedTransactionByMinFeeRate (-1104)`](../enum.RPCError.html#variant.PoolRejectedTransactionByMinFeeRate) - The transaction fee rate must be greater than or equal to the config option `tx_pool.min_fee_rate`.
 * [`PoolRejectedTransactionByMaxAncestorsCountLimit (-1105)`](../enum.RPCError.html#variant.PoolRejectedTransactionByMaxAncestorsCountLimit) - The ancestors count must be greater than or equal to the config option `tx_pool.max_ancestors_count`.
 * [`PoolIsFull (-1106)`](../enum.RPCError.html#variant.PoolIsFull) - Pool is full.
 * [`PoolRejectedDuplicatedTransaction (-1107)`](../enum.RPCError.html#variant.PoolRejectedDuplicatedTransaction) - The transaction is already in the pool.
 * [`TransactionFailedToResolve (-301)`](../enum.RPCError.html#variant.TransactionFailedToResolve) - Failed to resolve the referenced cells and headers used in the transaction, as inputs or dependencies.
 * [`TransactionFailedToVerify (-302)`](../enum.RPCError.html#variant.TransactionFailedToVerify) - Failed to verify the transaction.
-
-###### Examples
-
-Request
-
-```json
-{
-  "id": 42,
-  "jsonrpc": "2.0",
-  "method": "send_transaction",
-  "params": [
-    {
-      "cell_deps": [
-        {
-          "dep_type": "code",
-          "out_point": {
-            "index": "0x0",
-            "tx_hash": "0xa4037a893eb48e18ed4ef61034ce26eba9c585f15c9cee102ae58505565eccc3"
-          }
-        }
-      ],
-      "header_deps": [
-        "0x7978ec7ce5b507cfb52e149e36b1a23f6062ed150503c85bbf825da3599095ed"
-      ],
-      "inputs": [
-        {
-          "previous_output": {
-            "index": "0x0",
-            "tx_hash": "0x365698b50ca0da75dca2c87f9e7b563811d3b5813736b8cc62cc3b106faceb17"
-          },
-          "since": "0x0"
-        }
-      ],
-      "outputs": [
-        {
-          "capacity": "0x2540be400",
-          "lock": {
-            "code_hash": "0x28e83a1277d48add8e72fadaa9248559e1b632bab2bd60b27955ebc4c03800a5",
-            "hash_type": "data",
-            "args": "0x"
-          },
-          "type": null
-        }
-      ],
-      "outputs_data": [
-        "0x"
-      ],
-      "version": "0x0",
-      "witnesses": []
-    },
-    "passthrough"
-  ]
-}
-```
-
-Response
-
-```json
-{
-  "id": 42,
-  "jsonrpc": "2.0",
-  "result": "0xa0ef4eb5f4ceeb08a4c8524d84c5da95dce2f608e0ca2ec8091191b0f330c6e3"
-}
-```
 
 <a id="pool-test_tx_pool_accept"></a>
 #### Method `test_tx_pool_accept`

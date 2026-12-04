@@ -79,7 +79,6 @@ impl Switch {
         self.contains(Switch::DISABLE_TWO_PHASE_COMMIT)
     }
 
-
     /// Whether reward verifier is disabled
     pub fn disable_reward(&self) -> bool {
         self.contains(Switch::DISABLE_REWARD)

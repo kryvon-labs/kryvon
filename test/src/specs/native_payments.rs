@@ -65,7 +65,11 @@ impl Spec for NativeSqisignPayments {
                     change
                         .clone()
                         .as_builder()
-                        .capacity(Capacity::from(change.capacity()).safe_add(Capacity::one()).unwrap())
+                        .capacity(
+                            Capacity::from(change.capacity())
+                                .safe_add(Capacity::one())
+                                .unwrap(),
+                        )
                         .build(),
                 ])
                 .build(),
@@ -147,6 +151,7 @@ impl Spec for NativeSqisignPayments {
             receiver.get_transaction(hash.clone()).status,
             kryvon_jsonrpc_types::Status::Committed
         );
+        compact_layout::relay_wide_payment(sender, receiver);
         sender.disconnect(receiver);
         assert!(sender.rpc_client().get_peers().is_empty());
         assert!(receiver.rpc_client().get_peers().is_empty());

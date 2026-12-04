@@ -1,9 +1,8 @@
 use crate::util::{mining::out_ibd_mode, transaction::relay_tx};
 use crate::utils::{sleep, wait_until};
 use crate::{Net, Node, Spec};
+use kryvon_crypto::transaction::SQISIGN_VERIFY_CYCLES;
 use kryvon_network::SupportProtocols;
-
-const ALWAYS_SUCCESS_SCRIPT_CYCLE: u64 = 537;
 
 pub struct DeclaredWrongCycles;
 
@@ -23,7 +22,7 @@ impl Spec for DeclaredWrongCycles {
 
         let tx = node0.new_transaction_spend_tip_cellbase();
 
-        relay_tx(&net, node0, tx, ALWAYS_SUCCESS_SCRIPT_CYCLE + 1);
+        relay_tx(&net, node0, tx, SQISIGN_VERIFY_CYCLES + 1);
 
         let result = wait_until(5, || {
             let tx_pool_info = node0.get_tip_tx_pool_info();
@@ -51,7 +50,7 @@ impl Spec for DeclaredWrongCyclesChunk {
 
         let tx = node0.new_transaction_spend_tip_cellbase();
 
-        relay_tx(&net, node0, tx, ALWAYS_SUCCESS_SCRIPT_CYCLE + 1);
+        relay_tx(&net, node0, tx, SQISIGN_VERIFY_CYCLES + 1);
 
         let result = wait_until(5, || {
             let tx_pool_info = node0.get_tip_tx_pool_info();
@@ -62,7 +61,7 @@ impl Spec for DeclaredWrongCyclesChunk {
 
     fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
         config.network.connect_outbound_interval_secs = 0;
-        config.tx_pool.max_tx_verify_cycles = 500; // ALWAYS_SUCCESS_SCRIPT_CYCLE: u64 = 537
+        config.tx_pool.max_tx_verify_cycles = SQISIGN_VERIFY_CYCLES - 1
     }
 }
 
@@ -87,7 +86,7 @@ impl Spec for DeclaredWrongCyclesAndRelayAgain {
         let tx = node0.new_transaction_spend_tip_cellbase();
         // relay tx to node0 with wrong cycles
         net.connect(node0);
-        relay_tx(&net, node0, tx.clone(), ALWAYS_SUCCESS_SCRIPT_CYCLE + 1);
+        relay_tx(&net, node0, tx.clone(), SQISIGN_VERIFY_CYCLES + 1);
         let ret = wait_until(10, || node0.rpc_client().get_peers().is_empty());
         assert!(
             ret,
@@ -104,7 +103,7 @@ impl Spec for DeclaredWrongCyclesAndRelayAgain {
 
         // relay tx to node1 with correct cycles
         net.connect(node1);
-        relay_tx(&net, node1, tx, ALWAYS_SUCCESS_SCRIPT_CYCLE);
+        relay_tx(&net, node1, tx, SQISIGN_VERIFY_CYCLES);
 
         let result = wait_until(5, || {
             let tx_pool_info = node0.get_tip_tx_pool_info();

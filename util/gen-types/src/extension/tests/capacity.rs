@@ -1,5 +1,5 @@
 use crate::{packed, prelude::*, vec};
-use kryvon_occupied_capacity::{Capacity, capacity_bytes};
+use kryvon_occupied_capacity::{capacity_bytes, Capacity};
 
 #[test]
 fn script_occupied_capacity() {
@@ -70,9 +70,7 @@ fn native_minimum_and_free_capacity_boundaries() {
         typed.occupied_capacity(Capacity::zero()).unwrap().as_u64(),
         (73 + 35) * 10_000_000
     );
-    assert!(
-        output
-            .occupied_capacity(Capacity::shannons(u64::MAX))
-            .is_err()
-    );
+    assert!(output
+        .occupied_capacity(Capacity::shannons(u64::MAX))
+        .is_err());
 }

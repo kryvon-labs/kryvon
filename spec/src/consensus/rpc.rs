@@ -6,7 +6,10 @@ impl From<Consensus> for kryvon_jsonrpc_types::Consensus {
             id: consensus.id,
             genesis_hash: consensus.genesis_hash.into(),
             sqisign_lock_code_hash: SQISIGN_LOCK_CODE_HASH.pack().into(),
-            initial_block_reward: kryvon_types::core::Capacity::shannons(crate::issuance::INITIAL_BLOCK_REWARD).into(),
+            initial_block_reward: kryvon_types::core::Capacity::shannons(
+                crate::issuance::INITIAL_BLOCK_REWARD,
+            )
+            .into(),
             block_reward_halving_interval: crate::issuance::HALVING_INTERVAL.into(),
             premine: kryvon_types::core::Capacity::shannons(crate::issuance::PREMINE).into(),
             max_supply: kryvon_types::core::Capacity::shannons(crate::issuance::MAX_SUPPLY).into(),

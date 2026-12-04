@@ -1,6 +1,6 @@
 use crate::{
-    BlockNumber, Cycle, EpochNumberWithFraction, Header, JsonBytes, ProposalShortId,
-    Timestamp, Transaction, Uint32, Uint64, Version,
+    BlockNumber, Cycle, EpochNumberWithFraction, Header, JsonBytes, ProposalShortId, Timestamp,
+    Transaction, Uint32, Uint64, Version,
 };
 use kryvon_types::{H256, packed, prelude::*};
 use schemars::JsonSchema;

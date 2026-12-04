@@ -1,12 +1,14 @@
+use kryvon_crypto::transaction::SQISIGN_VERIFY_CYCLES;
 use kryvon_network::SupportProtocols;
 
 use crate::{
     Net, Node, Spec,
-    util::{check, transaction::relay_tx},
+    util::{
+        check,
+        transaction::{payment_chain, relay_tx},
+    },
     utils::wait_until,
 };
-
-const ALWAYS_SUCCESS_SCRIPT_CYCLE: u64 = 537;
 
 pub struct RemoveTx;
 
@@ -27,11 +29,11 @@ impl Spec for RemoveTx {
         {
             // Remove a tx from orphan pool
             let parent_tx = node0.new_transaction_spend_tip_cellbase();
-            let child_tx = node0.new_transaction(parent_tx.hash());
+            let child_tx = payment_chain(node0, parent_tx, 2).pop().unwrap();
 
             node0.assert_tx_pool_statics(0, 0);
 
-            relay_tx(&net, node0, child_tx.clone(), ALWAYS_SUCCESS_SCRIPT_CYCLE);
+            relay_tx(&net, node0, child_tx.clone(), SQISIGN_VERIFY_CYCLES);
             let result = wait_until(5, || {
                 let tx_pool_info = node0.get_tip_tx_pool_info();
                 tx_pool_info.orphan.value() == 1 && tx_pool_info.pending.value() == 0

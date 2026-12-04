@@ -58,10 +58,7 @@ impl<'a> ServiceBuilder<'a> {
     }
 
     /// Mounts methods from module Pool if it is enabled in the config.
-    pub fn enable_pool(
-        mut self,
-        shared: Shared,
-    ) -> Self {
+    pub fn enable_pool(mut self, shared: Shared) -> Self {
         let methods = PoolRpcImpl::new(shared);
         set_rpc_module_methods!(self, "Pool", pool_enable, add_pool_rpc_methods, methods)
     }

@@ -52,7 +52,6 @@ pub fn inherit_block(shared: &Shared, parent_hash: &Byte32) -> BlockBuilder {
         .epoch();
     let cellbase = inherit_cellbase(&snapshot, parent_number);
 
-
     let chain_root = shared
         .snapshot()
         .chain_root_mmr(parent_number)
@@ -66,7 +65,6 @@ pub fn inherit_block(shared: &Shared, parent_hash: &Byte32) -> BlockBuilder {
         .timestamp(parent.header().timestamp() + 1)
         .epoch(epoch.number_with_fraction(parent_number + 1))
         .compact_target(epoch.compact_target())
-        
         .transaction(cellbase)
         .extension(Some(bytes))
 }

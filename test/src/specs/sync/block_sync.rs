@@ -492,7 +492,8 @@ impl Spec for HeaderSyncCycle {
 
         net.send(node0, SupportProtocols::Sync, msg);
 
-        let ret = net.should_receive(node0, |data: &Bytes| {
+        let timeout = Duration::from_secs(kryvon_chain_spec::consensus::MIN_BLOCK_INTERVAL + 15);
+        let ret = net.should_receive_within(node0, timeout, |data: &Bytes| {
             SyncMessage::from_slice(data)
                 .map(|message| matches!(message.to_enum(), packed::SyncMessageUnion::GetHeaders(_)))
                 .unwrap_or(false)

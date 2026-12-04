@@ -2,7 +2,7 @@ use crate::{
     RpcServer, ServiceBuilder,
     tests::{always_success_transaction, next_block},
 };
-use kryvon_app_config::{BlockAssemblerConfig, NetworkConfig, RpcConfig, RpcModule};
+use kryvon_app_config::{BlockAssemblerConfig, NetworkConfig, RpcConfig, RpcModule, TxPoolConfig};
 use kryvon_async_runtime::new_global_runtime;
 use kryvon_chain::ChainServiceScope;
 use kryvon_chain_spec::consensus::{Consensus, ConsensusBuilder};
@@ -10,14 +10,14 @@ use kryvon_network::{Flags, NetworkService, NetworkState, network::TransportType
 use kryvon_notify::NotifyService;
 use kryvon_shared::SharedBuilder;
 use kryvon_sync::SyncShared;
+use kryvon_test_chain_utils::always_success_cell;
 use kryvon_verification_traits::Switch;
-use serde_json::json;
 use std::sync::Arc;
 use std::{thread::sleep, time::Duration};
 
 use kryvon_types::{
-    core::{BlockBuilder, Capacity, EpochNumberWithFraction},
-    h256, packed,
+    core::{BlockBuilder, EpochNumberWithFraction},
+    packed,
 };
 
 use super::RpcTestSuite;
@@ -33,7 +33,6 @@ pub(crate) fn always_success_consensus() -> Consensus {
         .timestamp(GENESIS_TIMESTAMP)
         .compact_target(GENESIS_TARGET)
         .epoch(EpochNumberWithFraction::new_unchecked(0, 0, 0))
-        
         .transaction(always_success_tx)
         .build();
     ConsensusBuilder::default()
@@ -42,21 +41,23 @@ pub(crate) fn always_success_consensus() -> Consensus {
         .build()
 }
 
-fn json_bytes(hex: &str) -> kryvon_jsonrpc_types::JsonBytes {
-    serde_json::from_value(json!(hex)).expect("JsonBytes")
-}
-
 // Setup the running environment
-pub(crate) fn setup_rpc_test_suite(height: u64, consensus: Option<Consensus>) -> RpcTestSuite {
+pub(crate) fn setup_rpc_test_suite(
+    height: u64,
+    consensus: Option<Consensus>,
+    tx_pool_config: TxPoolConfig,
+) -> RpcTestSuite {
     let consensus = consensus.unwrap_or_else(always_success_consensus);
+    let native_lock = &always_success_cell().2;
     let (async_handle, runtime_stop_rx, runtime) = new_global_runtime(None);
     let (shared, mut pack) = SharedBuilder::with_temp_db()
         .async_handle(async_handle)
         .consensus(consensus)
+        .tx_pool_config(tx_pool_config)
         .block_assembler_config(Some(BlockAssemblerConfig {
-            code_hash: h256!("0x1892ea40d82b53c678ff88312450bbb17e164d7a3e0a90941aa58839f56f8df2"),
-            hash_type: kryvon_jsonrpc_types::ScriptHashType::Type,
-            args: json_bytes("0xb2e61ff569acf041b3c2c17724e2379c581eeac3"),
+            code_hash: native_lock.code_hash().into(),
+            hash_type: kryvon_jsonrpc_types::ScriptHashType::Data,
+            args: native_lock.args().into(),
             message: Into::<packed::Bytes>::into("message").into(),
             use_binary_version_as_message_prefix: true,
             binary_version: "TEST".to_string(),

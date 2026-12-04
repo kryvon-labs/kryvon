@@ -1,12 +1,16 @@
 use super::*;
 
+pub fn peer_has_endpoint(peer: &kryvon_jsonrpc_types::RemoteNode, endpoint: &str) -> bool {
+    peer.addresses
+        .iter()
+        .any(|addr| addr.address.split("/p2p/").next() == Some(endpoint))
+}
+
 // TODO it will be removed out later, in another PR
 pub fn connect_all(nodes: &[Node]) {
-    for node_a in nodes.iter() {
-        for node_b in nodes.iter() {
-            if node_a.p2p_address() != node_b.p2p_address() {
-                node_a.connect(node_b);
-            }
+    for (i, node) in nodes.iter().enumerate() {
+        for peer in &nodes[i + 1..] {
+            node.connect(peer);
         }
     }
 }
@@ -171,11 +175,7 @@ impl Node {
         for (node, remote) in [(self, peer), (peer, self)] {
             let endpoint = remote.p2p_listen();
             for connection in node.rpc_client().get_peers() {
-                if connection
-                    .addresses
-                    .iter()
-                    .any(|addr| addr.address.split("/p2p/").next() == Some(endpoint.as_str()))
-                {
+                if peer_has_endpoint(&connection, &endpoint) {
                     node.rpc_client().remove_node(connection.node_id);
                 }
             }
@@ -185,11 +185,10 @@ impl Node {
                 .into_iter()
                 .all(|(node, remote)| {
                     let endpoint = remote.p2p_listen();
-                    node.rpc_client().get_peers().iter().all(|connection| {
-                        connection.addresses.iter().all(|addr| {
-                            addr.address.split("/p2p/").next() != Some(endpoint.as_str())
-                        })
-                    })
+                    node.rpc_client()
+                        .get_peers()
+                        .iter()
+                        .all(|connection| !peer_has_endpoint(connection, &endpoint))
                 })
         });
         assert!(disconnected, "Disconnect timeout, node {}", peer.node_id());

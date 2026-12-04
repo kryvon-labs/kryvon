@@ -5,8 +5,8 @@
 #[cfg(not(feature = "std"))]
 extern crate alloc;
 
-mod conversion;
 mod compact;
+mod conversion;
 pub mod core;
 mod extension;
 mod generated;

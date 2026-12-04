@@ -234,8 +234,6 @@ impl Pack<packed::EpochExt> for core::EpochExt {
     fn pack(&self) -> packed::EpochExt {
         packed::EpochExt::new_builder()
             .number(self.number())
-
-
             .previous_epoch_hash_rate(self.previous_epoch_hash_rate())
             .last_block_hash_in_previous_epoch(self.last_block_hash_in_previous_epoch())
             .start_number(self.start_number())
@@ -255,8 +253,6 @@ impl From<&core::EpochExt> for packed::EpochExt {
     fn from(value: &core::EpochExt) -> Self {
         packed::EpochExt::new_builder()
             .number(value.number())
-
-
             .previous_epoch_hash_rate(value.previous_epoch_hash_rate())
             .last_block_hash_in_previous_epoch(value.last_block_hash_in_previous_epoch())
             .start_number(value.start_number())
@@ -270,7 +266,6 @@ impl<'r> Unpack<core::EpochExt> for packed::EpochExtReader<'r> {
     fn unpack(&self) -> core::EpochExt {
         core::EpochExt {
             number: self.number().into(),
-
 
             previous_epoch_hash_rate: self.previous_epoch_hash_rate().into(),
             last_block_hash_in_previous_epoch: self.last_block_hash_in_previous_epoch().to_entity(),
@@ -286,7 +281,6 @@ impl<'r> From<packed::EpochExtReader<'r>> for core::EpochExt {
     fn from(value: packed::EpochExtReader<'r>) -> core::EpochExt {
         core::EpochExt {
             number: value.number().into(),
-
 
             previous_epoch_hash_rate: value.previous_epoch_hash_rate().into(),
             last_block_hash_in_previous_epoch: value

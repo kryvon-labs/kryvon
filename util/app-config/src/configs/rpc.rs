@@ -52,7 +52,6 @@ pub struct Config {
     /// Deprecated RPC methods are disabled by default.
     #[serde(default)]
     pub enable_deprecated_rpc: bool,
-
 }
 
 impl Config {

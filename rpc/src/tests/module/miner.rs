@@ -1,11 +1,6 @@
-use crate::tests::{RpcTestRequest, always_success_transaction, setup};
+use crate::tests::{RpcTestRequest, setup, spend_for_pool_test};
 use kryvon_store::ChainStore;
-use kryvon_test_chain_utils::{always_success_cell, always_success_consensus};
-use kryvon_types::{
-    core::{Capacity, TransactionBuilder, capacity_bytes},
-    packed::{self, CellDep, CellInput, CellOutputBuilder, OutPoint},
-    prelude::*,
-};
+use kryvon_test_chain_utils::always_success_consensus;
 use serde_json::json;
 use std::{sync::Arc, thread::sleep, time::Duration};
 
@@ -63,31 +58,20 @@ fn test_get_block_template_cache() {
         let store = suite.shared.store();
         let tip = store.get_tip_header().unwrap();
         let tip_block = store.get_block(&tip.hash()).unwrap();
-        let previous_output = OutPoint::new(tip_block.transactions().first().unwrap().hash(), 0);
-
-        let input = CellInput::new(previous_output, 0);
-        let output = CellOutputBuilder::default()
-            .capacity(capacity_bytes!(100))
-            .lock(always_success_cell().2.clone())
-            .build();
-        let cell_dep = CellDep::new_builder()
-            .out_point(OutPoint::new(always_success_transaction().hash(), 0))
-            .build();
-        let tx = TransactionBuilder::default()
-            .input(input)
-            .output(output)
-            .output_data(packed::Bytes::default())
-            .cell_dep(cell_dep)
-            .build();
+        let tx = spend_for_pool_test(
+            &tip_block.transactions()[0],
+            &suite.shared.consensus().genesis_hash(),
+        );
 
         let new_tx: kryvon_jsonrpc_types::Transaction = tx.data().into();
-        suite.rpc(&RpcTestRequest {
+        let submitted = suite.rpc(&RpcTestRequest {
             id: 42,
             jsonrpc: "2.0".to_string(),
             method: "send_transaction".to_string(),
             params: vec![json!(new_tx), json!("passthrough")],
         });
 
+        assert!(submitted.error.is_null(), "{:?}", submitted.error);
         assert_eq!(response_old.result["proposals"].to_string(), "[]");
         sleep(Duration::from_secs(4));
         let response_new = suite.rpc(&RpcTestRequest {

@@ -3,10 +3,11 @@ use kryvon_error::assert_error_eq;
 use kryvon_store::ChainStore;
 use kryvon_test_chain_utils::{
     MockChain, MockStore, create_cellbase, create_multi_outputs_transaction, create_transaction,
-    create_transaction_with_out_point,
+    create_transaction_with_out_point, sign_payment,
 };
 use kryvon_types::core::error::OutPointError;
 use kryvon_types::{core::BlockBuilder, packed::OutPoint};
+use kryvon_types::{packed, prelude::*};
 use kryvon_verification_traits::Switch;
 use std::sync::Arc;
 
@@ -274,7 +275,6 @@ fn test_full_dead_transaction() {
 
     let cellbase_tx = create_cellbase(&mock_store, shared.consensus(), &parent);
 
-
     let compact_target = parent.compact_target();
 
     let epoch = shared
@@ -288,7 +288,6 @@ fn test_full_dead_transaction() {
         .number(parent.number() + 1)
         .epoch(epoch.number_with_fraction(parent.number() + 1))
         .compact_target(compact_target - 1)
-        
         .transaction(cellbase_tx)
         .build();
 
@@ -300,8 +299,23 @@ fn test_full_dead_transaction() {
         .expect("process block ok");
 
     mock_store.insert_block(&block, &epoch);
+    let spend = |parent: &kryvon_types::core::TransactionView, fee: Vec<u8>| {
+        let tx = create_multi_outputs_transaction(parent, vec![0], 1, fee);
+        let (output, data) = parent.output_with_data(0).unwrap();
+        let resolved = packed::ResolvedInput::new_builder()
+            .output(output)
+            .data(data.pack())
+            .build();
+        sign_payment(
+            &tx.data(),
+            &[resolved].into_iter().collect(),
+            &shared.consensus().genesis_hash(),
+        )
+        .unwrap()
+        .into_view()
+    };
     let root_tx = &shared.consensus().genesis_block().transactions()[1];
-    let tx1 = create_multi_outputs_transaction(root_tx, vec![0], 1, vec![1]);
+    let tx1 = spend(root_tx, Vec::new());
 
     for is_new_chain in [false, true] {
         parent = block.header();
@@ -322,7 +336,6 @@ fn test_full_dead_transaction() {
                     .number(parent.number() + 1)
                     .epoch(epoch.number_with_fraction(parent.number() + 1))
                     .compact_target(compact_target - 1)
-                    
                     .transactions(transactions)
                     .proposals(vec![tx1.proposal_short_id()])
                     .build()
@@ -337,7 +350,6 @@ fn test_full_dead_transaction() {
                     .number(parent.number() + 1)
                     .epoch(epoch.number_with_fraction(parent.number() + 1))
                     .compact_target(compact_target - 1)
-                    
                     .transactions(transactions)
                     .build()
             } else {
@@ -348,7 +360,6 @@ fn test_full_dead_transaction() {
                     .number(parent.number() + 1)
                     .epoch(epoch.number_with_fraction(parent.number() + 1))
                     .compact_target(compact_target - 1)
-                    
                     .transactions(transactions)
                     .build()
             };
@@ -362,8 +373,8 @@ fn test_full_dead_transaction() {
             parent = new_block.header().to_owned();
         }
 
-        let tx2 = create_multi_outputs_transaction(&tx1, vec![0], 1, vec![2]);
-        let tx3 = create_multi_outputs_transaction(&tx2, vec![0], 1, vec![3]);
+        let tx2 = spend(&tx1, vec![2]);
+        let tx3 = spend(&tx2, vec![3]);
 
         if !is_new_chain {
             for i in switch_fork_number..final_number {
@@ -384,7 +395,6 @@ fn test_full_dead_transaction() {
                         .number(parent.number() + 1)
                         .epoch(epoch.number_with_fraction(parent.number() + 1))
                         .compact_target(compact_target - 1)
-                        
                         .transactions(transactions)
                         .proposals(vec![tx2.proposal_short_id(), tx3.proposal_short_id()])
                         .build()
@@ -400,20 +410,17 @@ fn test_full_dead_transaction() {
                         .number(parent.number() + 1)
                         .epoch(epoch.number_with_fraction(parent.number() + 1))
                         .compact_target(compact_target - 1)
-                        
                         .transactions(transactions)
                         .build()
                 } else {
                     let transactions =
                         vec![create_cellbase(&mock_store, shared.consensus(), &parent)];
 
-
                     BlockBuilder::default()
                         .parent_hash(parent.hash())
                         .number(parent.number() + 1)
                         .epoch(epoch.number_with_fraction(parent.number() + 1))
                         .compact_target(compact_target - 1)
-                        
                         .transactions(transactions)
                         .build()
                 };
@@ -438,7 +445,6 @@ fn test_full_dead_transaction() {
                         .number(parent.number() + 1)
                         .epoch(epoch.number_with_fraction(parent.number() + 1))
                         .compact_target(compact_target - 1)
-                        
                         .proposals(vec![tx2.proposal_short_id(), tx3.proposal_short_id()])
                         .transactions(transactions)
                         .build()
@@ -454,20 +460,17 @@ fn test_full_dead_transaction() {
                         .number(parent.number() + 1)
                         .epoch(epoch.number_with_fraction(parent.number() + 1))
                         .compact_target(compact_target - 1)
-                        
                         .transactions(transactions)
                         .build()
                 } else {
                     let transactions =
                         vec![create_cellbase(&mock_store, shared.consensus(), &parent)];
 
-
                     BlockBuilder::default()
                         .parent_hash(parent.hash())
                         .number(parent.number() + 1)
                         .epoch(epoch.number_with_fraction(parent.number() + 1))
                         .compact_target(compact_target - 1)
-                        
                         .transactions(transactions)
                         .build()
                 };

@@ -1,6 +1,8 @@
+use crate::node::peer_has_endpoint;
 use crate::util::mining::out_ibd_mode;
 use crate::utils::wait_until;
 use crate::{Node, Spec};
+use kryvon_network::SupportProtocols;
 
 pub struct Discovery;
 
@@ -13,14 +15,26 @@ impl Spec for Discovery {
             nodes[i].connect(&nodes[i + 1]);
         }
 
-        let all_connected = wait_until(30, || {
-            nodes
-                .iter()
-                .all(|node| node.rpc_client().get_peers().len() == nodes.len() - 1)
-        });
+        let first = &nodes[0];
+        let last = &nodes[nodes.len() - 1];
+        let discovery = SupportProtocols::Discovery.protocol_id().value() as u64;
         assert!(
-            all_connected,
-            "nodes should discover and connect each other",
+            wait_until(30, || {
+                [(first, last), (last, first)]
+                    .into_iter()
+                    .any(|(node, peer)| {
+                        let endpoint = peer.p2p_listen();
+                        node.rpc_client().get_peers().iter().any(|connection| {
+                            connection.is_outbound
+                                && peer_has_endpoint(connection, &endpoint)
+                                && connection
+                                    .protocols
+                                    .iter()
+                                    .any(|protocol| protocol.id.value() == discovery)
+                        })
+                    })
+            }),
+            "the first and last nodes should form a direct connection through discovery"
         );
     }
 

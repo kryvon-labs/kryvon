@@ -327,7 +327,11 @@ impl ResolvedTransaction {
             check_cell(&cell_meta.out_point)?;
         }
 
-        for cell_meta in self.resolved_cell_deps.iter().chain(self.resolved_dep_groups.iter()) {
+        for cell_meta in self
+            .resolved_cell_deps
+            .iter()
+            .chain(self.resolved_dep_groups.iter())
+        {
             check_cell(&cell_meta.out_point)?;
         }
 
@@ -682,9 +686,7 @@ pub fn resolve_transaction<CP: CellProvider, HC: HeaderChecker, S: BuildHasher>(
     })
 }
 
-fn resolve_transaction_deps<
-    F: FnMut(&OutPoint, bool) -> Result<CellMeta, OutPointError>,
->(
+fn resolve_transaction_deps<F: FnMut(&OutPoint, bool) -> Result<CellMeta, OutPointError>>(
     transaction: &TransactionView,
     cell_resolver: &mut F,
     resolved_cell_deps: &mut Vec<CellMeta>,
@@ -697,8 +699,14 @@ fn resolve_transaction_deps<
     //   | kryvon v2021 | yes |             reject the transaction              |
     let mut remaining_dep_slots = MAX_DEP_EXPANSION_LIMIT;
     for cell_dep in transaction.cell_deps_iter() {
-        resolve_transaction_dep(&cell_dep, cell_resolver, resolved_cell_deps,
-            resolved_dep_groups, false, &mut remaining_dep_slots)?;
+        resolve_transaction_dep(
+            &cell_dep,
+            cell_resolver,
+            resolved_cell_deps,
+            resolved_dep_groups,
+            false,
+            &mut remaining_dep_slots,
+        )?;
     }
     Ok(())
 }
@@ -738,4 +746,3 @@ fn resolve_transaction_dep<F: FnMut(&OutPoint, bool) -> Result<CellMeta, OutPoin
     }
     Ok(())
 }
-

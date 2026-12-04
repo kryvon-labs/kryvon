@@ -89,8 +89,12 @@ pub async fn observe_listen_port_occupancy(
 
 /// Derive a routing label from the endpoint, ignoring untrusted legacy /p2p claims.
 pub fn extract_peer_id(addr: &multiaddr::Multiaddr) -> Option<PeerId> {
-    let address: multiaddr::Multiaddr = addr.iter()
-        .filter(|part| !matches!(part, multiaddr::Protocol::P2P(_))).collect();
-    if address.is_empty() { return None; }
+    let address: multiaddr::Multiaddr = addr
+        .iter()
+        .filter(|part| !matches!(part, multiaddr::Protocol::P2P(_)))
+        .collect();
+    if address.is_empty() {
+        return None;
+    }
     Some(PeerId::from_seed(&address.to_vec()))
 }

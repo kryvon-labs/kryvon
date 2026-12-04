@@ -34,14 +34,12 @@ use std::fs;
 use std::io::{BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
 
-
 mod bundled {
     #![allow(missing_docs, clippy::unreadable_literal)]
     include!(concat!(env!("OUT_DIR"), "/bundled.rs"));
 }
 /// Bundled resources in kryvon binary.
 pub use bundled::BUNDLED;
-
 
 /// KRYVON config file name.
 pub const KRYVON_CONFIG_FILE_NAME: &str = "kryvon.toml";
@@ -158,9 +156,7 @@ impl Resource {
     /// The file system resource exists only when the file exists.
     pub fn exists(&self) -> bool {
         match self {
-            Resource::Bundled { bundled } => {
-                BUNDLED.is_available(bundled)
-            }
+            Resource::Bundled { bundled } => BUNDLED.is_available(bundled),
             Resource::FileSystem { file } => file.exists(),
             Resource::Raw { .. } => true,
         }
@@ -199,9 +195,7 @@ impl Resource {
     /// Gets resource content via an input stream.
     pub fn read(&self) -> Result<Box<dyn Read>> {
         match self {
-            Resource::Bundled { bundled } => {
-                BUNDLED.read(bundled)
-            }
+            Resource::Bundled { bundled } => BUNDLED.read(bundled),
             Resource::FileSystem { file } => Ok(Box::new(BufReader::new(fs::File::open(file)?))),
             Resource::Raw { raw } => Ok(Box::new(Cursor::new(raw.to_owned().into_bytes()))),
         }

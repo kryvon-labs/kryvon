@@ -143,10 +143,8 @@ pub(crate) fn build_chain(tip: BlockNumber) -> (ChainServiceScope, Relayer, OutP
     let always_success_out_point = OutPoint::new(always_success_tx.hash(), 0);
 
     let (shared, mut pack) = {
-
         let genesis = BlockBuilder::default()
             .timestamp(unix_time_as_millis())
-            
             .compact_target(difficulty_to_compact(U256::from(1000u64)))
             .transaction(always_success_tx)
             .build();
@@ -198,10 +196,8 @@ pub(crate) fn build_chain(tip: BlockNumber) -> (ChainServiceScope, Relayer, OutP
             .build();
         let header = new_header_builder(&shared, &parent.header()).build();
 
-
         let block = BlockBuilder::default()
             .header(header)
-            
             .transaction(cellbase)
             .build();
         chain
@@ -246,8 +242,6 @@ pub(crate) fn gen_block(
     let cellbase = inherit_cellbase(snapshot, parent_header.number());
     let txs = vec![cellbase.clone()];
 
-
-
     let epoch = shared
         .consensus()
         .next_epoch_ext(parent_header, &shared.store().borrow_as_data_loader())
@@ -269,7 +263,6 @@ pub(crate) fn gen_block(
                 .checked_add_signed(target_delta)
                 .unwrap(),
         )
-        
         .epoch(epoch.number_with_fraction(number))
         .transactions(txs);
     if let Some(uncle) = uncle_opt {

@@ -1,5 +1,5 @@
 use crate::Node;
-use crate::utils::{TempPathBuf, find_available_port, message_name, wait_until};
+use crate::utils::{TempPathBuf, find_available_port, message_name};
 use kryvon_app_config::NetworkConfig;
 use kryvon_async_runtime::{Runtime, new_global_runtime};
 use kryvon_chain_spec::consensus::Consensus;
@@ -7,7 +7,7 @@ use kryvon_channel::{self as channel, Receiver, RecvTimeoutError, Sender, unboun
 use kryvon_logger::info;
 use kryvon_network::{
     Flags, KRYVONProtocol, KRYVONProtocolContext, KRYVONProtocolHandler, NetworkController,
-    NetworkService, NetworkState, PeerIndex, ProtocolId, SupportProtocols, async_trait,
+    NetworkService, NetworkState, PeerId, PeerIndex, ProtocolId, SupportProtocols, async_trait,
     bytes::Bytes, extract_peer_id, network::TransportType,
 };
 use kryvon_util::Mutex;
@@ -21,7 +21,7 @@ pub struct Net {
     p2p_port: u16,
     protocols: Vec<SupportProtocols>,
     controller: NetworkController,
-    register_rx: Receiver<(String, PeerIndex, Receiver<NetMessage>)>,
+    register_rx: Receiver<(PeerId, PeerIndex, Receiver<NetMessage>)>,
     receivers: HashMap<String, (PeerIndex, Receiver<NetMessage>)>,
     // _async_runtime MUST be declared before _working_dir
     // to ensure the runtime stops and releases file handles
@@ -111,18 +111,22 @@ impl Net {
     }
 
     pub fn connect(&mut self, node: &Node) {
-        self.controller()
-            .add_node(node.p2p_address().parse().unwrap());
+        let address = node.p2p_address().parse().unwrap();
+        let endpoint_id = extract_peer_id(&address).unwrap();
+        self.controller().add_node(address);
 
         let mut n_protocols_connected = 0;
         while let Ok(connected) = self.register_rx.recv_timeout(Duration::from_secs(60)) {
-            let (node_id, peer_index, receiver) = connected;
+            let (connected_endpoint, peer_index, receiver) = connected;
+            if connected_endpoint != endpoint_id {
+                continue;
+            }
             n_protocols_connected += 1;
             if n_protocols_connected == 1 {
                 self.receivers
-                    .insert(node_id.clone(), (peer_index, receiver));
+                    .insert(node.node_id(), (peer_index, receiver));
             }
-            if node_id == node.node_id() && n_protocols_connected == self.protocols.len() {
+            if n_protocols_connected == self.protocols.len() {
                 return;
             }
         }
@@ -170,18 +174,31 @@ impl Net {
     where
         Predicate: Fn(&Bytes) -> bool,
     {
-        let timeout = Duration::from_secs(30);
-        wait_until(30, || {
-            self.receive_timeout(node, timeout)
-                .map(|(_, _, data)| predicate(&data))
-                .unwrap_or(false)
-        })
+        self.should_receive_within(node, Duration::from_secs(30), predicate)
+    }
+
+    pub fn should_receive_within(
+        &self,
+        node: &Node,
+        timeout: Duration,
+        predicate: impl Fn(&Bytes) -> bool,
+    ) -> bool {
+        let start = std::time::Instant::now();
+        while let Some(remaining) = timeout.checked_sub(start.elapsed()) {
+            let Ok((_, _, data)) = self.receive_timeout(node, remaining) else {
+                break;
+            };
+            if predicate(&data) {
+                return true;
+            }
+        }
+        false
     }
 }
 
 pub struct DummyProtocolHandler {
     // When a new peer connects, register to notice outside controller.
-    register_tx: Sender<(String, PeerIndex, Receiver<NetMessage>)>,
+    register_tx: Sender<(PeerId, PeerIndex, Receiver<NetMessage>)>,
 
     // #{peer_id => receiver}
     // It is shared between multiple protocol handlers.
@@ -198,7 +215,7 @@ impl Clone for DummyProtocolHandler {
 }
 
 impl DummyProtocolHandler {
-    fn new(register_tx: Sender<(String, PeerIndex, Receiver<NetMessage>)>) -> Self {
+    fn new(register_tx: Sender<(PeerId, PeerIndex, Receiver<NetMessage>)>) -> Self {
         Self {
             register_tx,
             senders: Arc::new(Mutex::new(Default::default())),
@@ -217,13 +234,11 @@ impl KRYVONProtocolHandler for DummyProtocolHandler {
         _version: &str,
     ) {
         let peer = nc.get_peer(peer_index).unwrap();
-        let node_id = extract_peer_id(&peer.connected_addr)
-            .map(|peer_id| peer_id.to_base58())
-            .unwrap_or_default();
+        let endpoint_id = extract_peer_id(&peer.connected_addr).unwrap();
         let (sender, receiver) = unbounded();
         let mut senders = self.senders.lock();
         senders.entry(peer_index).or_insert(sender);
-        let _ = self.register_tx.send((node_id, peer_index, receiver));
+        let _ = self.register_tx.send((endpoint_id, peer_index, receiver));
     }
 
     async fn disconnected(

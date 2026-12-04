@@ -57,11 +57,7 @@ impl molecule::prelude::Entity for Transaction {
     type Builder = TransactionBuilder;
     const NAME: &'static str = "Transaction";
     fn new_unchecked(data: molecule::bytes::Bytes) -> Self {
-        let (raw, witnesses) = if crate::compact::verify(&data, false).is_ok() {
-            crate::compact::decode(&data)
-        } else {
-            (RawTransaction::default(), BytesVec::default())
-        };
+        let (raw, witnesses) = crate::compact::decode_internal(&data).unwrap_or_default();
         Transaction {
             bytes: data,
             raw,

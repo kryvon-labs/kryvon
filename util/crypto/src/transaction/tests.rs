@@ -117,6 +117,39 @@ fn group_budget_is_checked_before_signatures() {
     );
 }
 
+#[test]
+fn sign_and_verify_payment_above_byte_counts() {
+    let fixture = Fixture::new();
+    let input = fixture.resolved.get(0).unwrap();
+    let parent = fixture.tx.calc_tx_hash();
+    let outpoints = (0..257u32)
+        .map(|index| packed::CellInput::new(packed::OutPoint::new(parent.clone(), index), 0));
+    let output = input.output();
+    let raw = packed::RawTransaction::new_builder()
+        .inputs(outpoints.collect::<packed::CellInputVec>())
+        .outputs(vec![output; 257].pack())
+        .outputs_data(vec![Bytes::new(); 257].pack())
+        .build();
+    let tx = packed::Transaction::new_builder().raw(raw).build();
+    let resolved = (0..257).map(|_| input.clone()).collect();
+    let auth = fixture.auth();
+    let prepared = auth
+        .prepare_witnesses(&tx, &resolved, &[&fixture.keys[0].public])
+        .unwrap();
+    let signed = auth
+        .sign_group(&prepared, &resolved, 0, &fixture.keys[0].private)
+        .unwrap();
+    let decoded = packed::Transaction::from_slice(signed.as_slice()).unwrap();
+    assert_eq!(decoded.raw().inputs().len(), 257);
+    assert_eq!(decoded.raw().outputs().len(), 257);
+    assert_eq!(decoded.calc_tx_hash(), tx.calc_tx_hash());
+    assert_eq!(
+        auth.verify_with_limit(&decoded, &resolved, SQISIGN_VERIFY_CYCLES)
+            .unwrap(),
+        SQISIGN_VERIFY_CYCLES
+    );
+}
+
 struct Fixture {
     genesis: packed::Byte32,
     code: packed::Byte32,

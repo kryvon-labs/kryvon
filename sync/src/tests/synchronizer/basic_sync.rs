@@ -99,12 +99,9 @@ fn setup_node(height: u64) -> (TestNode, Shared, ChainServiceScope) {
         .output_data(always_success_cell_data)
         .build();
 
-
-
     let mut block = BlockBuilder::default()
         .timestamp(unix_time_as_millis())
         .compact_target(difficulty_to_compact(U256::from(1000u64)))
-        
         .transaction(always_success_tx)
         .build();
 
@@ -159,8 +156,6 @@ fn setup_node(height: u64) -> (TestNode, Shared, ChainServiceScope) {
                 .build()
         };
 
-
-
         let chain_root = snapshot
             .chain_root_mmr(block.header().number())
             .get_root()
@@ -174,7 +169,6 @@ fn setup_node(height: u64) -> (TestNode, Shared, ChainServiceScope) {
             .epoch(epoch.number_with_fraction(number))
             .timestamp(timestamp)
             .compact_target(epoch.compact_target())
-            
             .extension(Some(bytes.into()))
             .build();
 

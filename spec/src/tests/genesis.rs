@@ -72,11 +72,24 @@ fn legacy_activation_settings_are_rejected() {
 #[test]
 fn genesis_rejects_wrong_total_and_legacy_monetary_overrides() {
     let mut spec = load_spec_by_name("kryvon");
-    for amount in [crate::issuance::PREMINE - 1, crate::issuance::PREMINE + 1, crate::issuance::MAX_SUPPLY + 1] {
+    for amount in [
+        crate::issuance::PREMINE - 1,
+        crate::issuance::PREMINE + 1,
+        crate::issuance::MAX_SUPPLY + 1,
+    ] {
         spec.genesis.issued_cells[0].capacity = Capacity::shannons(amount);
-        assert!(spec.build_genesis().unwrap_err().to_string().contains("exactly 3,000,000"));
+        assert!(
+            spec.build_genesis()
+                .unwrap_err()
+                .to_string()
+                .contains("exactly 3,000,000")
+        );
     }
-    for params in ["initial_primary_epoch_reward = 1", "secondary_epoch_reward = 1", "primary_epoch_reward_halving_interval = 1"] {
+    for params in [
+        "initial_primary_epoch_reward = 1",
+        "secondary_epoch_reward = 1",
+        "primary_epoch_reward_halving_interval = 1",
+    ] {
         assert!(toml::from_str::<Params>(params).is_err());
     }
 }

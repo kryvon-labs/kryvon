@@ -1,0 +1,217 @@
+name: Test and release KRYVON
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  UBI_IMAGE: registry.access.redhat.com/ubi9/ubi:latest
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Install build dependencies
+        id: tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake libclang-dev libssl-dev pkg-config shellcheck
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          cargo install --locked --version 0.9.114 cargo-nextest
+      - name: Check shell scripts
+        run: shellcheck --severity=warning install.sh devtools/ci/package.sh devtools/ci/test-install.sh
+      - name: Check Rust formatting
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo fmt --all -- --check
+      - name: Lint workspace
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo clippy --locked --workspace --all-targets --features portable
+      - name: Test workspace
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo nextest run --locked --workspace --features portable --no-fail-fast --run-ignored all
+      - name: Test documentation
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo test --locked --workspace --features portable --doc --no-fail-fast
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake libclang-dev libssl-dev pkg-config
+      - name: Run integration tests
+        run: |
+          cargo build --locked --release --features deadlock_detection --bin kryvon
+          args=(--no-fail-fast)
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            args+=(
+              NativeSqisignPayments
+              RpcGetBlockchainInfo
+              RpcSubmitBlock
+              CellBeingCellDepThenSpentInSameBlockTestSubmitBlock
+              TxPoolOrphanNormal
+              BlockSyncFromOne
+              FeeOfTransaction
+              PoolPersisted
+            )
+          fi
+          cargo run --locked --release -p kryvon-test --features deadlock_detection -- "${args[@]}"
+
+  linux:
+    needs: [checks, integration]
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build on Red Hat UBI 9
+        run: |
+          docker run --rm --volume "$PWD:/src" --workdir /src --env TARGET "$UBI_IMAGE" bash -euc '
+            dnf install -y gcc gcc-c++ git make cmake clang-devel openssl-devel pkgconf-pkg-config tar gzip
+            git config --global --add safe.directory /src
+            curl -fsSL --proto "=https" --tlsv1.2 https://sh.rustup.rs -o /tmp/kryvon-rustup.sh
+            sh /tmp/kryvon-rustup.sh -y --profile minimal --default-toolchain none
+            export PATH="$HOME/.cargo/bin:$PATH"
+            export CARGO_PROFILE_RELEASE_STRIP=symbols
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=gcc
+            rustc -vV | grep -Fx "host: $TARGET"
+            cargo test --locked --release -p kryvon-sqisign -p kryvon-crypto
+            cargo build --locked --release --features portable --bin kryvon
+            bash devtools/ci/package.sh target/release/kryvon "$TARGET"
+          '
+      - name: Smoke-test installer on RHEL 9 and Ubuntu 22.04
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env TARGET "$UBI_IMAGE" bash -euc '
+            dnf install -y tar gzip
+            bash devtools/ci/test-install.sh "$TARGET"
+          '
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env TARGET ubuntu:22.04 bash -euc '
+            apt-get update
+            apt-get install -y --no-install-recommends libssl3
+            bash devtools/ci/test-install.sh "$TARGET"
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kryvon-${{ matrix.target }}
+          path: releases/kryvon-${{ matrix.target }}.tar.gz*
+          compression-level: 0
+          if-no-files-found: error
+
+  macos:
+    needs: [checks, integration]
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build and smoke-test installer
+        run: |
+          export LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          export CARGO_PROFILE_RELEASE_STRIP=symbols
+          rustc -vV | grep -Fx "host: $TARGET"
+          cargo test --locked --release -p kryvon-sqisign -p kryvon-crypto
+          cargo build --locked --release --features portable --bin kryvon
+          bash devtools/ci/package.sh target/release/kryvon "$TARGET"
+          bash devtools/ci/test-install.sh "$TARGET"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kryvon-${{ matrix.target }}
+          path: releases/kryvon-${{ matrix.target }}.tar.gz*
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, macos]
+    if: github.event_name == 'push' && github.repository == 'kryvon-labs/kryvon'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: kryvon-*
+          merge-multiple: true
+          path: releases
+      - name: Publish release with all assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=(install.sh)
+          for target in x86_64-apple-darwin aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            asset="releases/kryvon-$target.tar.gz"
+            digest=$(sha256sum < "$asset")
+            [[ ${digest%% *} == "$(cat "$asset.sha256")" ]]
+            assets+=("$asset" "$asset.sha256")
+          done
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            tag=$GITHUB_REF_NAME
+            flags=(--verify-tag)
+            latest=true
+          else
+            tag="main-$GITHUB_SHA"
+            flags=(--prerelease --target "$GITHUB_SHA")
+            latest=false
+          fi
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            [[ $draft == true ]] || exit 0
+          else
+            gh release create "$tag" --draft --title "$tag" --notes "Built from commit $GITHUB_SHA." "${flags[@]}"
+          fi
+          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release edit "$tag" --draft=false --latest="$latest"

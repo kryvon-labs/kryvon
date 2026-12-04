@@ -7,13 +7,12 @@ use kryvon_types::{
 
 use crate::error::RPCError;
 
-
 #[test]
 fn test_submit_transaction_error() {
     let min_fee_rate = FeeRate::from_u64(500);
     let reject = Reject::LowFeeRate(min_fee_rate, 100, 50);
     assert_eq!(
-        "PoolRejectedTransactionByMinFeeRate: The min fee rate is 500 shannons/KW, requiring a transaction fee of at least 100 shannons, but the fee provided is only 50",
+        "PoolRejectedTransactionByMinFeeRate: The min fee rate is 500 quarks/KW, requiring a transaction fee of at least 100 shannons, but the fee provided is only 50",
         RPCError::from_submit_transaction_reject(&reject).message
     );
 
@@ -28,7 +27,7 @@ fn test_submit_transaction_error() {
         FeeRate::from_u64(500)
     ));
     assert_eq!(
-        "PoolIsFull: Transaction is replaced because the pool is full, the fee_rate for this transaction is: 500 shannons/KW",
+        "PoolIsFull: Transaction is replaced because the pool is full, the fee_rate for this transaction is: 500 quarks/KW",
         RPCError::from_submit_transaction_reject(&reject).message
     );
 

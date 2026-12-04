@@ -44,7 +44,10 @@ impl<'a, CS: ChainStore> RewardCalculator<'a, CS> {
         &self,
         parent: &HeaderView,
     ) -> Result<(Script, BlockReward), CapacityError> {
-        let block_number = parent.number().checked_add(1).ok_or(CapacityError::Overflow)?;
+        let block_number = parent
+            .number()
+            .checked_add(1)
+            .ok_or(CapacityError::Overflow)?;
         let target_number = self
             .consensus
             .finalize_target(block_number)
@@ -102,9 +105,7 @@ impl<'a, CS: ChainStore> RewardCalculator<'a, CS> {
         let proposal_reward = self.proposal_reward(parent, target)?;
         let primary = block_subsidy(target.number());
 
-        let total = txs_fees
-            .safe_add(proposal_reward)?
-            .safe_add(primary)?;
+        let total = txs_fees.safe_add(proposal_reward)?.safe_add(primary)?;
 
         debug!(
             "[RewardCalculator] target {} {}\n
@@ -171,7 +172,9 @@ impl<'a, CS: ChainStore> RewardCalculator<'a, CS> {
         target: &HeaderView,
     ) -> CapacityResult<Capacity> {
         let mut target_proposals = self.get_proposal_ids_by_hash(&target.hash());
-        if target_proposals.is_empty() { return Ok(Capacity::zero()); }
+        if target_proposals.is_empty() {
+            return Ok(Capacity::zero());
+        }
 
         let proposal_window = self.consensus.tx_proposal_window();
         let proposer_ratio = self.consensus.proposer_reward_ratio();
@@ -266,7 +269,6 @@ impl<'a, CS: ChainStore> RewardCalculator<'a, CS> {
         }
         Ok(reward)
     }
-
 
     fn get_proposal_ids_by_hash(&self, hash: &Byte32) -> HashSet<ProposalShortId> {
         let mut ids_set = HashSet::new();

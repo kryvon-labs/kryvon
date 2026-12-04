@@ -37,44 +37,19 @@ impl Spec for SendLowFeeRateTx {
         let capacity = tx.outputs_capacity().unwrap();
 
         info!("Generate zero fee rate tx");
-        let tx_low_fee = node0.new_transaction(tx_hash_0.clone());
-        // Set to zero fee
-        let output = tx_low_fee
-            .outputs()
-            .get(0)
-            .unwrap()
-            .as_builder()
-            .capacity(capacity)
-            .build();
-        let tx_low_fee = tx_low_fee
-            .data()
-            .as_advanced_builder()
-            .set_outputs(vec![])
-            .output(output)
-            .build();
-        let ret = node0
-            .rpc_client()
-            .send_transaction_result(tx_low_fee.data().into());
-        assert!(ret.is_err());
+        let tx_low_fee = node0.new_transaction_with_since_capacity(tx_hash_0.clone(), 0, capacity);
+        let error = node0
+            .submit_transaction_with_result(&tx_low_fee)
+            .unwrap_err();
+        assert!(error.to_string().contains("min fee rate"), "{error}");
 
         info!("Generate normal fee rate tx");
-        let tx_high_fee = node0.new_transaction(tx_hash_0);
-        let output = tx_high_fee
-            .outputs()
-            .get(0)
-            .unwrap()
-            .as_builder()
-            .capacity(capacity.safe_sub(1000u32).unwrap())
-            .build();
-        let tx_high_fee = tx_high_fee
-            .data()
-            .as_advanced_builder()
-            .set_outputs(vec![])
-            .output(output)
-            .build();
-        node0
-            .rpc_client()
-            .send_transaction(tx_high_fee.data().into());
+        let tx_high_fee = node0.new_transaction_with_since_capacity(
+            tx_hash_0,
+            0,
+            capacity.safe_sub(1000u32).unwrap(),
+        );
+        node0.submit_transaction(&tx_high_fee);
     }
 
     fn modify_app_config(&self, config: &mut kryvon_app_config::KRYVONAppConfig) {
