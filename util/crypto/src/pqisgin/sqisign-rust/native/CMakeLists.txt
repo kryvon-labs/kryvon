@@ -28,6 +28,7 @@ target_compile_definitions(sqisign_rust_bridge PRIVATE
 )
 set_target_properties(sqisign_rust_bridge PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+    POSITION_INDEPENDENT_CODE ON
 )
 
 # Record only the selected target's transitive static libraries for Rust linking.
