@@ -36,14 +36,14 @@ test -s "$HOME/.kryvon/kryvon.toml"
 config=$(cat "$HOME/.kryvon/kryvon.toml")
 
 printf 'outdated node\n' > "$installed"
-export TEST_DOWNLOAD_PREFIX=https://github.com/kryvon-labs/kryvon/releases/download/v0.210.0
-bash "$repo/install.sh" v0.210.0
+export TEST_DOWNLOAD_PREFIX=https://github.com/kryvon-labs/kryvon/releases/download/v0.211.0
+bash "$repo/install.sh" v0.211.0
 test "$(grep -c '^case ' "$HOME/.bashrc")" -eq 1
 test "$(grep -c '^case ' "$HOME/.profile")" -eq 1
 test "$(cat "$HOME/.kryvon/kryvon.toml")" = "$config"
 version=$("$installed" --version)
 printf '%064d\n' 0 > "$TEST_ASSETS/$TEST_ASSET.sha256"
-if bash "$repo/install.sh" v0.210.0; then
+if bash "$repo/install.sh" v0.211.0; then
   printf 'Installer accepted a mismatched checksum\n' >&2
   exit 1
 fi

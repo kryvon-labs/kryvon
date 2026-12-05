@@ -1,4 +1,5 @@
 use super::*;
+use kryvon_types::{packed, prelude::*};
 
 impl NetworkController {
     /// Node listen address list
@@ -104,6 +105,36 @@ impl NetworkController {
                 .map(|(peer_index, peer)| (*peer_index, peer.clone()))
                 .collect::<Vec<_>>()
         })
+    }
+
+    /// Ask connected full nodes for their tip over the negotiated light-client protocol.
+    pub fn request_peer_tips(&self) {
+        if !self.is_active() {
+            return;
+        }
+        let now = Instant::now();
+        let sessions = self.network_state.with_peer_registry_mut(|registry| {
+            registry
+                .connected_peers()
+                .into_iter()
+                .filter(|session| {
+                    registry
+                        .get_peer_mut(*session)
+                        .is_some_and(|peer| peer.request_tip(now))
+                })
+                .collect::<Vec<_>>()
+        });
+        if sessions.is_empty() {
+            return;
+        }
+        let request = packed::LightClientMessage::new_builder()
+            .set(packed::GetLastState::new_builder().subscribe(false).build())
+            .build();
+        let _ = self.p2p_control.filter_broadcast(
+            TargetSession::Multi(Box::new(sessions.into_iter())),
+            SupportProtocols::LightClient.protocol_id(),
+            request.as_bytes(),
+        );
     }
 
     /// Ban an peer through peer index

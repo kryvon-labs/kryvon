@@ -39,10 +39,10 @@ Stop both processes with Ctrl+C. Run the same commands again to reuse this new
 directory. Initialize it only once; existing config is not overwritten by default.
 The previously authorized `kryvon-dev/data` database was deleted.
 
-The default bootnode list is empty. Add Kryvon peers to `network.bootnodes` or
-connect them through `add_node`. P2P listens at port 8115 and RPC is bound to
-127.0.0.1:8114. Alternate ports are available through `init --rpc-port` and
-`--p2p-port`.
+The generated mainnet config includes bootnodes for peer discovery. Edit
+`network.bootnodes` or use `add_node` to connect to additional peers. P2P listens
+at port 8115 and RPC is bound to 127.0.0.1:8114. Use `init --rpc-port` and
+`--p2p-port` for alternate ports.
 
 For the 60,000-ms local Dummy miner, see [the dev commands](dev-miner.md).
 For exact payment sizes, minimum amounts and fees, see [payment fees](payment-fees.md).

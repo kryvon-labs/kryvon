@@ -172,6 +172,8 @@ pub struct RemoteNode {
     ///
     /// Null means chain sync has not started with this remote node yet.
     pub sync_state: Option<PeerSyncState>,
+    /// Recent canonical tip number reported by the peer over the light-client protocol.
+    pub reported_tip_number: Option<Uint64>,
     /// Active protocols.
     ///
     /// KRYVON uses Tentacle multiplexed network framework. Multiple protocols are running

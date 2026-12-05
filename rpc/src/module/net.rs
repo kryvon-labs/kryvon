@@ -9,7 +9,7 @@ use kryvon_jsonrpc_types::{
 };
 use kryvon_network::{NetworkController, extract_peer_id, multiaddr::Multiaddr};
 use kryvon_sync::SyncShared;
-use kryvon_systemtime::unix_time_as_millis;
+use kryvon_systemtime::{Instant, unix_time_as_millis};
 use kryvon_types::packed;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -582,6 +582,8 @@ impl NetRpc for NetRpcImpl {
     }
 
     fn get_peers(&self) -> Result<Vec<RemoteNode>> {
+        self.network_controller.request_peer_tips();
+        let now = Instant::now();
         let peers: Vec<RemoteNode> = self
             .network_controller
             .connected_peers()
@@ -626,6 +628,7 @@ impl NetRpc for NetRpcImpl {
                     last_ping_duration: peer
                         .ping_rtt
                         .map(|duration| (duration.as_millis() as u64).into()),
+                    reported_tip_number: peer.reported_tip_number(now).map(Into::into),
                     sync_state: self.sync_shared.state().peers().state.get(peer_index).map(
                         |state| PeerSyncState {
                             best_known_header_hash: state

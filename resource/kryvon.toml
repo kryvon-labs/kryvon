@@ -70,8 +70,9 @@ listen_addresses = ["/ip4/0.0.0.0/tcp/8115"] # {{
 # public_addresses = []
 
 # Node connects to configured Kryvon bootnodes for peer discovery.
-# Add Kryvon network endpoints here when they are published.
-bootnodes = []
+bootnodes = [] # {{
+# mainnet => bootnodes = ["/ip4/163.192.155.221/tcp/8115", "/ip4/193.123.69.197/tcp/8115"]
+# }}
 
 ### Whitelist-only mode
 # whitelist_only = false

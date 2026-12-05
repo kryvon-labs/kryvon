@@ -1,3 +1,4 @@
+use crate::SupportProtocols;
 use crate::network_group::Group;
 use crate::{
     ProtocolId, ProtocolVersion, RawSessionType, multiaddr::Multiaddr, protocols::identify::Flags,
@@ -5,6 +6,9 @@ use crate::{
 use kryvon_systemtime::{Duration, Instant};
 use p2p::SessionId;
 use std::collections::HashMap;
+
+const PEER_TIP_REQUEST_INTERVAL: Duration = Duration::from_secs(15);
+const PEER_TIP_MAX_AGE: Duration = Duration::from_secs(60);
 
 /// Peer info from identify protocol message
 #[derive(Clone, Debug)]
@@ -85,6 +89,8 @@ pub struct Peer {
     pub is_whitelist: bool,
     /// Whether the remote peer is a light client, and it subscribes the chain state.
     pub if_lightclient_subscribed: bool,
+    last_tip_request: Option<Instant>,
+    reported_tip: Option<(u64, Instant)>,
 }
 
 impl Peer {
@@ -108,7 +114,45 @@ impl Peer {
             protocols: HashMap::with_capacity_and_hasher(1, Default::default()),
             is_whitelist,
             if_lightclient_subscribed: false,
+            last_tip_request: None,
+            reported_tip: None,
         }
+    }
+
+    pub(crate) fn request_tip(&mut self, now: Instant) -> bool {
+        if !self
+            .protocols
+            .contains_key(&SupportProtocols::Sync.protocol_id())
+            || !self
+                .protocols
+                .contains_key(&SupportProtocols::LightClient.protocol_id())
+            || self
+                .last_tip_request
+                .is_some_and(|last| now.saturating_duration_since(last) < PEER_TIP_REQUEST_INTERVAL)
+        {
+            return false;
+        }
+        self.last_tip_request = Some(now);
+        true
+    }
+
+    /// Record the peer's response to a recent request for its tip.
+    pub fn record_reported_tip(&mut self, number: u64, now: Instant) {
+        if self.last_tip_request.is_some_and(|requested| {
+            now.saturating_duration_since(requested) < PEER_TIP_REQUEST_INTERVAL
+                && self
+                    .reported_tip
+                    .is_none_or(|(_, received)| received < requested)
+        }) {
+            self.reported_tip = Some((number, now));
+        }
+    }
+
+    /// Return a recent tip number reported by this peer.
+    pub fn reported_tip_number(&self, now: Instant) -> Option<u64> {
+        self.reported_tip
+            .filter(|(_, received)| now.saturating_duration_since(*received) < PEER_TIP_MAX_AGE)
+            .map(|(number, _)| number)
     }
 
     /// Whether outbound session
@@ -134,5 +178,39 @@ impl Peer {
     /// Opened protocol version
     pub fn protocol_version(&self, protocol_id: ProtocolId) -> Option<ProtocolVersion> {
         self.protocols.get(&protocol_id).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reported_tip_requires_an_active_request_and_expires() {
+        let now = Instant::now();
+        let mut peer = Peer::new(
+            1.into(),
+            SessionType::Inbound,
+            "/ip4/127.0.0.1/tcp/8115".parse().unwrap(),
+            false,
+        );
+        peer.record_reported_tip(7, now);
+        assert_eq!(peer.reported_tip_number(now), None);
+        peer.protocols
+            .insert(SupportProtocols::LightClient.protocol_id(), "1".to_owned());
+        assert!(!peer.request_tip(now));
+        peer.protocols
+            .insert(SupportProtocols::Sync.protocol_id(), "1".to_owned());
+        assert!(peer.request_tip(now));
+        assert!(!peer.request_tip(now));
+        peer.record_reported_tip(7, now);
+        peer.record_reported_tip(9, now);
+        assert_eq!(peer.reported_tip_number(now), Some(7));
+
+        let next = now + PEER_TIP_REQUEST_INTERVAL;
+        assert!(peer.request_tip(next));
+        peer.record_reported_tip(0, next);
+        assert_eq!(peer.reported_tip_number(next), Some(0));
+        assert_eq!(peer.reported_tip_number(next + PEER_TIP_MAX_AGE), None);
     }
 }

@@ -10,6 +10,7 @@ use kryvon_network::{
 };
 use kryvon_shared::Shared;
 use kryvon_store::ChainStore;
+use kryvon_systemtime::Instant;
 use kryvon_types::{core, packed, prelude::*};
 
 use crate::prelude::*;
@@ -106,6 +107,14 @@ impl LightClientProtocol {
                 components::GetLastStateProcess::new(reader, self, peer_index, nc)
                     .execute()
                     .await
+            }
+            packed::LightClientMessageUnionReader::SendLastState(reader) => {
+                let number = reader.last_header().header().raw().number().unpack();
+                nc.with_peer_mut(
+                    peer_index,
+                    Box::new(move |peer| peer.record_reported_tip(number, Instant::now())),
+                );
+                Status::ok()
             }
             packed::LightClientMessageUnionReader::GetLastStateProof(reader) => {
                 components::GetLastStateProofProcess::new(reader, self, peer_index, nc)

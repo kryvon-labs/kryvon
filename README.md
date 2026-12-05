@@ -25,7 +25,7 @@ stable release. To install any specific published build, use its tag in both
 commands.
 
 ```sh
-tag=v0.210.0
+tag=v0.211.0
 curl -fsSLo install-kryvon.sh "https://github.com/kryvon-labs/kryvon/releases/download/$tag/install.sh"
 bash install-kryvon.sh "$tag"
 ```
@@ -193,7 +193,7 @@ Watch the node logs with `docker logs -f kryvon`. Use `docker stop --timeout 60 
 
 ## Join a Network
 
-Use `--chain mainnet` or `--chain testnet` during initialization, with a separate node directory for each chain. The default bootnode list is empty. Set `network.bootnodes` in the generated `kryvon.toml` to connect to peers.
+Use `--chain mainnet` or `--chain testnet` during initialization, with a separate node directory for each chain. Mainnet includes default bootnodes for peer discovery. Set `network.bootnodes` in `kryvon.toml` to configure peers.
 
 KRYVON mainnet uses the Eaglesong mining algorithm.
 
