@@ -40,7 +40,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang cmake libclang-dev libssl-dev pkg-config shellcheck
           rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
-          cargo install --locked --version 0.9.114 cargo-nextest
+          nextest_archive=$(mktemp)
+          trap 'rm -f -- "$nextest_archive"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 \
+            https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.114/cargo-nextest-0.9.114-x86_64-unknown-linux-gnu.tar.gz \
+            -o "$nextest_archive"
+          printf '%s  %s\n' '897cedb3b4e7c6e0d0960216a45a4635c1bca8c6f65930eaaf452ceb1a3d7f5c' "$nextest_archive" | sha256sum --check
+          tar -xzf "$nextest_archive" -C "$HOME/.cargo/bin" cargo-nextest
       - name: Check shell scripts
         run: shellcheck --severity=warning install.sh devtools/ci/package.sh devtools/ci/test-install.sh
       - name: Check Rust formatting
@@ -57,6 +63,7 @@ jobs:
         run: cargo test --locked --workspace --features portable --doc --no-fail-fast
 
   integration:
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -69,24 +76,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang cmake libclang-dev libssl-dev pkg-config
       - name: Run integration tests
         run: |
-          cargo build --locked --release --features deadlock_detection --bin kryvon
-          args=(--no-fail-fast)
-          if [[ $GITHUB_EVENT_NAME == push ]]; then
-            args+=(
-              NativeSqisignPayments
-              RpcGetBlockchainInfo
-              RpcSubmitBlock
-              CellBeingCellDepThenSpentInSameBlockTestSubmitBlock
-              TxPoolOrphanNormal
-              BlockSyncFromOne
-              FeeOfTransaction
-              PoolPersisted
-            )
-          fi
-          cargo run --locked --release -p kryvon-test --features deadlock_detection -- "${args[@]}"
+          cargo build --locked --release -p kryvon -p kryvon-test \
+            --features kryvon/deadlock_detection,kryvon-test/deadlock_detection \
+            --bin kryvon --bin kryvon-test
+          ./target/release/kryvon-test --bin "$PWD/target/release/kryvon" --no-fail-fast
 
   linux:
-    needs: [checks, integration]
+    needs: [checks]
     if: github.event_name == 'push'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -104,7 +100,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build on Red Hat UBI 9
+      - name: Build and test on Red Hat UBI 9
         run: |
           docker run --rm --volume "$PWD:/src" --workdir /src --env TARGET "$UBI_IMAGE" bash -euc '
             dnf install -y gcc gcc-c++ git make cmake clang-devel openssl-devel pkgconf-pkg-config tar gzip
@@ -118,16 +114,29 @@ jobs:
             cargo test --locked --release -p kryvon-sqisign -p kryvon-crypto
             cargo build --locked --release --features portable --bin kryvon
             bash devtools/ci/package.sh target/release/kryvon "$TARGET"
+            if [[ $TARGET == x86_64-unknown-linux-gnu ]]; then
+              # Resolve the extra HTTP features in the harness build.
+              cargo build --locked --release -p kryvon-test --features kryvon-shared/portable --bin kryvon-test
+              ./target/release/kryvon-test --bin "$PWD/target/release/kryvon" --no-fail-fast \
+                NativeSqisignPayments \
+                RpcGetBlockchainInfo \
+                RpcSubmitBlock \
+                CellBeingCellDepThenSpentInSameBlockTestSubmitBlock \
+                TxPoolOrphanNormal \
+                BlockSyncFromOne \
+                FeeOfTransaction \
+                PoolPersisted
+            fi
           '
       - name: Smoke-test installer on RHEL 9 and Ubuntu 22.04
         run: |
           docker run --rm --volume "$PWD:/src:ro" --workdir /src --env TARGET "$UBI_IMAGE" bash -euc '
-            dnf install -y tar gzip
+            dnf install -y diffutils tar gzip
             bash devtools/ci/test-install.sh "$TARGET"
           '
           docker run --rm --volume "$PWD:/src:ro" --workdir /src --env TARGET ubuntu:22.04 bash -euc '
             apt-get update
-            apt-get install -y --no-install-recommends libssl3
+            apt-get install -y --no-install-recommends diffutils libssl3
             bash devtools/ci/test-install.sh "$TARGET"
           '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -138,7 +147,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: [checks, integration]
+    needs: [checks]
     if: github.event_name == 'push'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -158,7 +167,8 @@ jobs:
           persist-credentials: false
       - name: Build and smoke-test installer
         run: |
-          export LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          export LIBCLANG_PATH
           export CARGO_PROFILE_RELEASE_STRIP=symbols
           rustc -vV | grep -Fx "host: $TARGET"
           cargo test --locked --release -p kryvon-sqisign -p kryvon-crypto
