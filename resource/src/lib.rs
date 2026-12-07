@@ -45,6 +45,8 @@ pub use bundled::BUNDLED;
 pub const KRYVON_CONFIG_FILE_NAME: &str = "kryvon.toml";
 /// KRYVON miner config file name.
 pub const MINER_CONFIG_FILE_NAME: &str = "kryvon-miner.toml";
+/// The relative spec file path for the mainnet chain.
+pub const SPEC_MAINNET_FILE_NAME: &str = "specs/mainnet.toml";
 /// The relative spec file path for the dev chain.
 pub const SPEC_DEV_FILE_NAME: &str = "specs/dev.toml";
 /// The file name of the generated RocksDB options file.

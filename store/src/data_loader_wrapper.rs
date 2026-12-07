@@ -67,13 +67,7 @@ where
     T: ChainStore,
 {
     fn get_header_fields(&self, hash: &Byte32) -> Option<HeaderFields> {
-        self.0.get_block_header(hash).map(|header| HeaderFields {
-            number: header.number(),
-            epoch: header.epoch(),
-            parent_hash: header.data().raw().parent_hash(),
-            timestamp: header.timestamp(),
-            hash: header.hash(),
-        })
+        BorrowedDataLoaderWrapper::new(self.0.as_ref()).get_header_fields(hash)
     }
 }
 
@@ -130,6 +124,12 @@ impl<'a, T: ChainStore> CellDataProvider for BorrowedDataLoaderWrapper<'a, T> {
 impl<'a, T: ChainStore> HeaderProvider for BorrowedDataLoaderWrapper<'a, T> {
     fn get_header(&self, block_hash: &Byte32) -> Option<HeaderView> {
         self.0.get_block_header(block_hash)
+    }
+}
+
+impl<T: ChainStore> HeaderFieldsProvider for BorrowedDataLoaderWrapper<'_, T> {
+    fn get_header_fields(&self, hash: &Byte32) -> Option<HeaderFields> {
+        self.0.get_block_header(hash).map(Into::into)
     }
 }
 

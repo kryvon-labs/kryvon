@@ -1,7 +1,7 @@
 use crate::{
     ALLOWED_FUTURE_BLOCKTIME, EpochError, NumberError, PowError, TimestampError, UnknownParentError,
 };
-use kryvon_chain_spec::consensus::Consensus;
+use kryvon_chain_spec::consensus::{Asert, Consensus};
 use kryvon_error::Error;
 use kryvon_pow::PowEngine;
 use kryvon_systemtime::unix_time_as_millis;
@@ -27,10 +27,19 @@ impl<'a, DL: HeaderFieldsProvider> HeaderVerifier<'a, DL> {
     }
 }
 
-impl<'a, DL: HeaderFieldsProvider> Verifier for HeaderVerifier<'a, DL> {
-    type Target = HeaderView;
-    fn verify(&self, header: &Self::Target) -> Result<(), Error> {
-        // POW check first
+impl<DL: HeaderFieldsProvider> HeaderVerifier<'_, DL> {
+    pub(crate) fn verify_at(&self, header: &HeaderView, now: u64) -> Result<(), Error> {
+        let asert = self.consensus.asert_at(header.number());
+        if let Some(asert) = asert {
+            let expected = asert.compact_target(header.number(), header.timestamp());
+            if header.compact_target() != expected {
+                return Err(EpochError::TargetMismatch {
+                    expected,
+                    actual: header.compact_target(),
+                }
+                .into());
+            }
+        }
         PowVerifier::new(header, self.consensus.pow_engine().as_ref()).verify()?;
         let parent_fields = self
             .data_loader
@@ -40,16 +49,36 @@ impl<'a, DL: HeaderFieldsProvider> Verifier for HeaderVerifier<'a, DL> {
             })?;
         NumberVerifier::new(parent_fields.number, header).verify()?;
         EpochVerifier::new(parent_fields.epoch, header).verify()?;
-        TimestampVerifier::new(
-            self.data_loader,
+        let (median_block_count, allowed_future) = if asert.is_some() {
+            (
+                Asert::MEDIAN_TIME_BLOCK_COUNT,
+                Asert::ALLOWED_FUTURE_BLOCKTIME,
+            )
+        } else {
+            (
+                self.consensus.median_time_block_count(),
+                ALLOWED_FUTURE_BLOCKTIME,
+            )
+        };
+        TimestampVerifier {
             header,
-            self.consensus.median_time_block_count(),
-        )
-        .verify()?;
-        Ok(())
+            data_loader: self.data_loader,
+            median_block_count,
+            now,
+        }
+        .verify_with_future_limit(allowed_future)
     }
 }
 
+impl<DL: HeaderFieldsProvider> Verifier for HeaderVerifier<'_, DL> {
+    type Target = HeaderView;
+
+    fn verify(&self, header: &Self::Target) -> Result<(), Error> {
+        self.verify_at(header, unix_time_as_millis())
+    }
+}
+
+/// Checks a header timestamp against its ancestry and the node clock.
 pub struct TimestampVerifier<'a, DL> {
     header: &'a HeaderView,
     data_loader: &'a DL,
@@ -58,6 +87,7 @@ pub struct TimestampVerifier<'a, DL> {
 }
 
 impl<'a, DL: HeaderFieldsProvider> TimestampVerifier<'a, DL> {
+    /// Creates a timestamp verifier using the current node clock.
     pub fn new(data_loader: &'a DL, header: &'a HeaderView, median_block_count: usize) -> Self {
         TimestampVerifier {
             data_loader,
@@ -67,7 +97,13 @@ impl<'a, DL: HeaderFieldsProvider> TimestampVerifier<'a, DL> {
         }
     }
 
+    /// Verifies timestamps using the legacy future limit.
     pub fn verify(&self) -> Result<(), Error> {
+        self.verify_with_future_limit(ALLOWED_FUTURE_BLOCKTIME)
+    }
+
+    /// Verifies the median timestamp and the rule's future limit in milliseconds.
+    pub fn verify_with_future_limit(&self, allowed_future: u64) -> Result<(), Error> {
         // skip genesis block
         if self.header.is_genesis() {
             return Ok(());
@@ -84,7 +120,7 @@ impl<'a, DL: HeaderFieldsProvider> TimestampVerifier<'a, DL> {
             }
             .into());
         }
-        let max = self.now.saturating_add(ALLOWED_FUTURE_BLOCKTIME);
+        let max = self.now.saturating_add(allowed_future);
         if self.header.timestamp() > max {
             return Err(TimestampError::BlockTimeTooNew {
                 max,

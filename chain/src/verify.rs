@@ -20,10 +20,10 @@ use kryvon_types::core::cell::{
 use kryvon_types::core::{BlockExt, BlockNumber, BlockView, Cycle, HeaderView};
 use kryvon_types::packed::Byte32;
 use kryvon_types::utilities::merkle_mountain_range::ChainRootMMR;
-use kryvon_verification::InvalidParentError;
 use kryvon_verification::cache::Completed;
+use kryvon_verification::{HeaderError, HeaderVerifier, InvalidParentError};
 use kryvon_verification_contextual::{ContextualBlockVerifier, VerifyContext};
-use kryvon_verification_traits::Switch;
+use kryvon_verification_traits::{Switch, Verifier};
 use std::any::Any;
 use std::cmp;
 use std::collections::HashSet;
@@ -173,11 +173,14 @@ impl ConsumeUnverifiedBlockProcessor {
 
                 self.delete_unverified_block(&block);
 
-                if !is_internal_db_error(err) {
+                let too_new = err
+                    .downcast_ref::<HeaderError>()
+                    .is_some_and(HeaderError::is_too_new);
+                if !is_internal_db_error(err) && !too_new {
                     self.shared
                         .insert_block_status(block_hash.clone(), BlockStatus::BLOCK_INVALID);
                 } else {
-                    error!("internal db error, remove block status: {}", block_hash);
+                    debug!("clear retryable block status: {}", block_hash);
                     self.shared.remove_block_status(&block_hash);
                 }
 
@@ -278,6 +281,11 @@ impl ConsumeUnverifiedBlockProcessor {
             };
         }
 
+        let consensus = self.shared.consensus();
+        if !switch.disable_all() && consensus.asert_at(block.number()).is_some() {
+            HeaderVerifier::new(&self.shared.store().borrow_as_data_loader(), consensus)
+                .verify(&block.header())?;
+        }
         let cannon_total_difficulty =
             parent_ext.total_difficulty.to_owned() + block.header().difficulty();
 

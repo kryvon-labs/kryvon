@@ -27,6 +27,40 @@ fn load_spec_by_name(name: &str) -> ChainSpec {
 }
 
 #[test]
+fn mainnet_asert_only_upgrades_the_official_spec() {
+    let mut spec = load_spec_by_name("kryvon");
+    let asert = spec.params.asert.unwrap();
+    assert_eq!(asert.anchor_height, 10_626);
+    assert_eq!(asert.anchor_timestamp, 1_796_648_400_000);
+    assert_eq!(asert.anchor_difficulty, 6_000_030);
+    assert_eq!(asert.half_life, 1_800);
+    let legacy_hash = ChainSpec::LEGACY_MAINNET_HASH;
+    assert_eq!(
+        spec.mainnet_asert_upgrade().unwrap(),
+        Some((legacy_hash.clone().into(), 10_626))
+    );
+    let consensus = spec.build_consensus().unwrap();
+    assert!(consensus.asert_at(10_625).is_none());
+    assert_eq!(
+        consensus
+            .asert_at(10_626)
+            .unwrap()
+            .compact_target(10_626, asert.anchor_timestamp),
+        spec.genesis.compact_target,
+    );
+    spec.params.asert = None;
+    let legacy = ChainSpec::load_from(&Resource::raw(toml::to_string(&spec).unwrap())).unwrap();
+    assert_eq!(H256::from(legacy.hash.clone()), legacy_hash);
+    assert!(legacy.mainnet_asert_upgrade().unwrap().is_none());
+    spec.params.asert = Some(crate::consensus::AsertParams {
+        anchor_timestamp: asert.anchor_timestamp + 1,
+        ..asert
+    });
+    let custom = ChainSpec::load_from(&Resource::raw(toml::to_string(&spec).unwrap())).unwrap();
+    assert!(custom.mainnet_asert_upgrade().unwrap().is_none());
+}
+
+#[test]
 fn test_bundled_specs() {
     let hashes: HashMap<String, SpecHashes> =
         toml::from_str(include_str!("../../../docs/hashes.toml")).unwrap();

@@ -111,6 +111,8 @@ pub const ARG_OVERWRITE_CHAIN_SPEC: &str = "overwrite-spec";
 pub const ARG_ASSUME_VALID_TARGET: &str = "assume-valid-target";
 /// Command line argument `--check`.
 pub const ARG_MIGRATE_CHECK: &str = "check";
+/// Command line argument `migrate --mainnet-config`.
+pub const ARG_MAINNET_CONFIG: &str = "mainnet-config";
 /// Command line argument `daemon --check`
 pub const ARG_DAEMON_CHECK: &str = "check";
 /// Command line argument `daemon --stop`
@@ -422,6 +424,13 @@ fn import() -> Command {
 fn migrate() -> Command {
     Command::new(CMD_MIGRATE)
         .about("Run KRYVON migration")
+        .arg(
+            Arg::new(ARG_MAINNET_CONFIG)
+                .long(ARG_MAINNET_CONFIG)
+                .action(clap::ArgAction::SetTrue)
+                .conflicts_with_all([ARG_MIGRATE_CHECK, ARG_FORCE, ARG_INCLUDE_BACKGROUND])
+                .help("Update an existing official mainnet chain spec for this release"),
+        )
         .arg(
             Arg::new(ARG_MIGRATE_CHECK)
                 .long(ARG_MIGRATE_CHECK)

@@ -17,12 +17,50 @@ fn target_to_difficulty(target: &U256) -> U256 {
     }
 }
 
-fn difficulty_to_target(difficulty: &U256) -> U256 {
+/// Converts a nonzero difficulty into its full-precision PoW target.
+pub fn difficulty_to_target(difficulty: &U256) -> U256 {
     if difficulty == &ONE {
         U256::max_value()
     } else {
         let (difficulty, _): (U512, bool) = difficulty.convert_into();
         (HSPACE / difficulty).convert_into().0
+    }
+}
+
+/// Scales a target by 2^(delay / half_life) using the integer ASERT approximation.
+/// `half_life` is positive and at most `u64::MAX` milliseconds.
+pub fn asert_target(anchor: &U256, delay: i128, half_life: u64, pow_limit: &U256) -> U256 {
+    // Bound individual work so cumulative work fits in U256 at any u64 height.
+    let min_target = U256::one() << 128u32;
+    let half_life = i128::from(half_life);
+    let integral = delay.div_euclid(half_life);
+    if integral >= 256 {
+        return pow_limit.clone();
+    }
+    if integral <= -256 {
+        return min_target;
+    }
+
+    // Q16 approximation from https://upgradespecs.bitcoincashnode.org/2020-11-15-asert/.
+    let fraction = (delay.rem_euclid(half_life) * 65_536 / half_life) as u128;
+    let factor = 65_536
+        + ((195_766_423_245_049 + (971_821_376 + 5_127 * fraction) * fraction) * fraction
+            + (1 << 47))
+            / (1 << 48);
+    let (anchor, _): (U512, bool) = anchor.convert_into();
+    let product = anchor * (factor as u64);
+    let shift = integral as i32 - 16;
+    let scaled = if shift < 0 {
+        product >> shift.unsigned_abs()
+    } else {
+        product << (shift as u32)
+    };
+    let (wide_limit, _): (U512, bool) = pow_limit.convert_into();
+    if scaled >= wide_limit {
+        pow_limit.clone()
+    } else {
+        let (target, _): (U256, bool) = scaled.convert_into();
+        target.max(min_target)
     }
 }
 /**

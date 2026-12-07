@@ -52,8 +52,12 @@ impl Setup {
 
     /// Executes `kryvon run`.
     pub fn run(self, matches: &ArgMatches) -> Result<RunArgs, ExitCode> {
-        let consensus = self.consensus()?;
-        let chain_spec_hash = self.chain_spec()?.hash;
+        let spec = self.chain_spec()?;
+        let consensus = self.build_consensus(&spec)?;
+        let mainnet_asert_upgrade = spec.mainnet_asert_upgrade().map_err(|err| {
+            eprintln!("Could not check the mainnet spec upgrade: {err}");
+            ExitCode::Config
+        })?;
         let mut config = self.config.into_kryvon()?;
 
         config.network.sync.assume_valid_targets = matches
@@ -91,7 +95,8 @@ impl Setup {
             consensus,
             skip_chain_spec_check: matches.get_flag(cli::ARG_SKIP_CHAIN_SPEC_CHECK),
             overwrite_chain_spec: matches.get_flag(cli::ARG_OVERWRITE_CHAIN_SPEC),
-            chain_spec_hash,
+            chain_spec_hash: spec.hash,
+            mainnet_asert_upgrade,
             indexer: matches.get_flag(cli::ARG_INDEXER),
             rich_indexer: matches.get_flag(cli::ARG_RICH_INDEXER),
             #[cfg(not(target_os = "windows"))]
@@ -476,10 +481,14 @@ impl Setup {
     }
 
     /// Gets the consensus.
-    #[cfg(feature = "with_sentry")]
     pub fn consensus(&self) -> Result<Consensus, ExitCode> {
-        let result = consensus_from_spec(&self.chain_spec()?);
+        self.build_consensus(&self.chain_spec()?)
+    }
 
+    fn build_consensus(&self, spec: &ChainSpec) -> Result<Consensus, ExitCode> {
+        let result = consensus_from_spec(spec);
+
+        #[cfg(feature = "with_sentry")]
         if let Ok(consensus) = &result
             && self.is_sentry_enabled
         {
@@ -489,12 +498,6 @@ impl Setup {
         }
 
         result
-    }
-
-    /// Gets the consensus.
-    #[cfg(not(feature = "with_sentry"))]
-    pub fn consensus(&self) -> Result<Consensus, ExitCode> {
-        consensus_from_spec(&self.chain_spec()?)
     }
 }
 

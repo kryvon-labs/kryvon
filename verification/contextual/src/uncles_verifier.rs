@@ -1,10 +1,11 @@
-use kryvon_chain_spec::consensus::Consensus;
+use kryvon_chain_spec::consensus::{Asert, Consensus};
 use kryvon_error::Error;
+use kryvon_traits::{HeaderFields, HeaderFieldsProvider};
 use kryvon_types::{
-    core::{BlockNumber, BlockView, EpochExt, HeaderView},
+    core::{BlockView, EpochExt, HeaderView},
     packed::Byte32,
 };
-use kryvon_verification::{PowError, UnclesError};
+use kryvon_verification::{PowError, TimestampVerifier, UnclesError};
 use std::collections::{HashMap, HashSet};
 
 pub trait UncleProvider {
@@ -15,6 +16,23 @@ pub trait UncleProvider {
     fn epoch(&self) -> &EpochExt;
 
     fn descendant(&self, uncle: &HeaderView) -> bool;
+
+    fn uncle_ancestor(&self, hash: &Byte32) -> Option<HeaderView>;
+}
+
+struct UncleHeaderFields<'a, P> {
+    provider: &'a P,
+    embedded: &'a HashMap<Byte32, HeaderView>,
+}
+
+impl<P: UncleProvider> HeaderFieldsProvider for UncleHeaderFields<'_, P> {
+    fn get_header_fields(&self, hash: &Byte32) -> Option<HeaderFields> {
+        self.embedded
+            .get(hash)
+            .cloned()
+            .or_else(|| self.provider.uncle_ancestor(hash))
+            .map(Into::into)
+    }
 }
 
 #[derive(Clone)]
@@ -24,7 +42,7 @@ pub struct UnclesVerifier<'a, P> {
 }
 
 // A block B1 is considered to be the uncle of another block B2 if all of the following conditions are met:
-// (1) they are in the same epoch, sharing the same difficulty;
+// (1) they are in the same epoch and the uncle has the target required at its height;
 // (2) height(B2) > height(B1);
 // (3) B1's parent is either B2's ancestor or embedded in B2 or its ancestors as an uncle;
 // and (4) B2 is the first block in its chain to refer to B1.
@@ -67,9 +85,15 @@ where
             .into());
         }
 
-        let mut included: HashMap<Byte32, BlockNumber> = HashMap::default();
+        let mut included = HashMap::<Byte32, HeaderView>::default();
         for uncle in self.block.uncles().into_iter() {
-            if uncle.compact_target() != self.provider.epoch().compact_target() {
+            let header = uncle.header();
+            let expected = self.provider.consensus().block_compact_target(
+                uncle.number(),
+                header.timestamp(),
+                self.provider.epoch().compact_target(),
+            );
+            if uncle.compact_target() != expected {
                 return Err(UnclesError::InvalidTarget.into());
             }
 
@@ -83,11 +107,20 @@ where
 
             let embedded_descendant = included
                 .get(&uncle.data().header().raw().parent_hash())
-                .map(|number| (number + 1) == uncle.number())
+                .map(|parent| parent.number().checked_add(1) == Some(uncle.number()))
                 .unwrap_or(false);
 
-            if !(embedded_descendant || self.provider.descendant(&uncle.header())) {
+            if !(embedded_descendant || self.provider.descendant(&header)) {
                 return Err((UnclesError::DescendantLimit).into());
+            }
+
+            if self.provider.consensus().asert_at(uncle.number()).is_some() {
+                let headers = UncleHeaderFields {
+                    provider: &self.provider,
+                    embedded: &included,
+                };
+                TimestampVerifier::new(&headers, &header, Asert::MEDIAN_TIME_BLOCK_COUNT)
+                    .verify_with_future_limit(Asert::ALLOWED_FUTURE_BLOCKTIME)?;
             }
 
             if included.contains_key(&uncle.hash()) {
@@ -127,7 +160,7 @@ where
                 return Err((PowError::InvalidNonce).into());
             }
 
-            included.insert(uncle.hash(), uncle.number());
+            included.insert(uncle.hash(), header);
         }
 
         Ok(())

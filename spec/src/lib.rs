@@ -10,12 +10,14 @@
 // we must put nested config struct in the tail to make it serializable,
 // details https://docs.rs/toml/0.5.0/toml/ser/index.html
 
-use crate::consensus::{Consensus, ConsensusBuilder, TYPE_ID_CODE_HASH, build_genesis_epoch_ext};
+use crate::consensus::{
+    Asert, AsertParams, Consensus, ConsensusBuilder, TYPE_ID_CODE_HASH, build_genesis_epoch_ext,
+};
 use kryvon_crypto::transaction::validate_payment_output;
 use kryvon_hash::{blake2b_256, new_blake2b};
 use kryvon_jsonrpc_types::{JsonBytes, Script};
 use kryvon_pow::{Pow, PowEngine};
-use kryvon_resource::Resource;
+use kryvon_resource::{Resource, SPEC_MAINNET_FILE_NAME};
 use kryvon_types::{
     H256, U128,
     bytes::Bytes,
@@ -23,7 +25,7 @@ use kryvon_types::{
         BlockBuilder, BlockNumber, BlockView, Capacity, Cycle, EpochNumberWithFraction,
         ScriptHashType, TransactionBuilder,
     },
-    packed,
+    h256, packed,
     prelude::*,
 };
 use serde::{Deserialize, Serialize};
@@ -168,6 +170,9 @@ pub struct Params {
     /// See [`orphan_rate_target`](consensus/struct.Consensus.html#structfield.orphan_rate_target)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub orphan_rate_target: Option<(u32, u32)>,
+    /// Per-block difficulty parameters for networks that activate ASERT.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asert: Option<AsertParams>,
 }
 
 impl Params {
@@ -308,6 +313,10 @@ impl fmt::Display for SpecLoadError {
 }
 
 impl ChainSpec {
+    /// The official mainnet spec hash before ASERT activation was configured.
+    pub const LEGACY_MAINNET_HASH: H256 =
+        h256!("0xb97f01eb041aec818815c03302f63c2e9667116501f4b7721c1373b175ca130f");
+
     /// New ChainSpec instance from load spec file resource
     pub fn load_from(resource: &Resource) -> Result<ChainSpec, Box<dyn Error>> {
         if !resource.exists() {
@@ -319,6 +328,23 @@ impl ChainSpec {
         spec.hash = packed::Byte32::new(blake2b_256(toml::to_vec(&spec)?));
 
         Ok(spec)
+    }
+
+    /// The legacy spec hash and activation height for the bundled mainnet upgrade.
+    pub fn mainnet_asert_upgrade(
+        &self,
+    ) -> Result<Option<(packed::Byte32, BlockNumber)>, Box<dyn Error>> {
+        let Some(asert) = self.params.asert else {
+            return Ok(None);
+        };
+        let mut mainnet = Self::load_from(&Resource::bundled(SPEC_MAINNET_FILE_NAME.to_owned()))?;
+        if self.hash != mainnet.hash {
+            return Ok(None);
+        }
+        mainnet.params.asert = None;
+        let legacy_hash = packed::Byte32::new(blake2b_256(toml::to_vec(&mainnet)?));
+        Ok((H256::from(&legacy_hash) == Self::LEGACY_MAINNET_HASH)
+            .then_some((legacy_hash, asert.anchor_height)))
     }
 
     /// The ChainSpec specified pow engine
@@ -404,7 +430,13 @@ impl ChainSpec {
             .max_block_proposals_limit(self.params.max_block_proposals_limit())
             .orphan_rate_target(self.params.orphan_rate_target());
 
-        Ok(builder.build())
+        let mut consensus = builder.build();
+        consensus.asert = self
+            .params
+            .asert
+            .map(|params| Asert::new(params, self.genesis.compact_target))
+            .transpose()?;
+        Ok(consensus)
     }
 }
 

@@ -65,6 +65,7 @@ impl ConsensusBuilder {
                 proposer_reward_ratio: PROPOSER_REWARD_RATIO,
                 max_block_proposals_limit: MAX_BLOCK_PROPOSALS_LIMIT,
                 permanent_difficulty_in_dummy: false,
+                asert: None,
             },
         }
     }

@@ -25,3 +25,9 @@ genesis_epoch_length = 240
 
 [pow]
 func = "Eaglesong"
+
+[params.asert]
+anchor_height = 10626
+anchor_timestamp = 1796648400000
+anchor_difficulty = 6000030
+half_life = 1800

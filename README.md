@@ -18,6 +18,11 @@ Open a new terminal and run `kryvon --version` and then `kryvon init --chain mai
 from any directory. Run the installer again to update the executable. A running
 node needs a restart to use the updated executable.
 
+For an existing node, the installer also checks the chain spec in `~/.kryvon`.
+Set `KRYVON_HOME` to your node's absolute path if you use a different directory.
+The installer updates an official legacy mainnet spec file in place. Restart the
+node with its existing directory to load the release's ASERT rules.
+
 The [release workflow](.github/workflows/release.yml) runs checks and tests before
 packaging. Successful pushes to `main` publish a prerelease named
 `main-<full-commit-sha>`. A `vX.Y.Z` tag on a commit from `main` publishes a

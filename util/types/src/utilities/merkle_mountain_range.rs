@@ -62,12 +62,17 @@ impl core::HeaderView {
 /// Trait for representing a header digest.
 pub trait HeaderDigest {
     /// Verify the header digest
-    fn verify(&self) -> Result<(), String>;
+    fn verify(&self) -> Result<(), String> {
+        self.verify_with_asert(None)
+    }
+
+    /// Verify a digest using the chain's configured ASERT activation height, if any.
+    fn verify_with_asert(&self, anchor_height: Option<BlockNumber>) -> Result<(), String>;
 }
 
 impl HeaderDigest for packed::HeaderDigest {
     /// Verify the MMR header digest
-    fn verify(&self) -> Result<(), String> {
+    fn verify_with_asert(&self, anchor_height: Option<BlockNumber>) -> Result<(), String> {
         // 1. Check block numbers.
         let start_number: BlockNumber = self.start_number().into();
         let end_number: BlockNumber = self.end_number().into();
@@ -98,6 +103,23 @@ impl HeaderDigest for packed::HeaderDigest {
         let start_compact_target: u32 = self.start_compact_target().into();
         let end_compact_target: u32 = self.end_compact_target().into();
         let total_difficulty: U256 = self.total_difficulty().into();
+        if anchor_height.is_some_and(|height| end_number >= height) {
+            let start_work = compact_to_difficulty(start_compact_target);
+            let end_work = compact_to_difficulty(end_compact_target);
+            if start_work.is_zero() || end_work.is_zero() {
+                return Err("Header digest contains a zero difficulty".into());
+            }
+            match end_number - start_number {
+                0 if start_compact_target == end_compact_target
+                    && total_difficulty == start_work => {}
+                1 if start_work.checked_add(&end_work).as_ref() == Some(&total_difficulty) => {}
+                2.. if start_work
+                    .checked_add(&end_work)
+                    .is_some_and(|work| total_difficulty > work) => {}
+                _ => return Err("Header digest has inconsistent ASERT difficulty".into()),
+            }
+            return Ok(());
+        }
         if start_epoch_number == end_epoch_number {
             if start_compact_target != end_compact_target {
                 // In the same epoch, all compact targets should be same.
@@ -121,6 +143,38 @@ impl HeaderDigest for packed::HeaderDigest {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::HeaderBuilder;
+
+    #[test]
+    fn verifies_variable_work_within_an_epoch_at_the_fork() {
+        let header = |height, target: u32| {
+            HeaderBuilder::default()
+                .number(height)
+                .epoch(EpochNumberWithFraction::new(1, height, 100))
+                .compact_target(target)
+                .build()
+        };
+        let before = header(12, 0x2001_0000).digest();
+        let after = header(13, 0x1b38_4b84).digest();
+        let digest = MergeHeaderDigest::merge(&before, &after).unwrap();
+        assert!(digest.verify().is_err());
+        assert!(digest.verify_with_asert(Some(14)).is_err());
+        assert!(digest.verify_with_asert(Some(13)).is_ok());
+        assert!(after.verify_with_asert(Some(13)).is_ok());
+        assert!(
+            digest
+                .as_builder()
+                .total_difficulty(U256::one())
+                .build()
+                .verify_with_asert(Some(13))
+                .is_err()
+        );
     }
 }
 

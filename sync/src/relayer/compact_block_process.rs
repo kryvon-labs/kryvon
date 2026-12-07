@@ -365,7 +365,11 @@ async fn contextual_check(
 
     let expected_epoch = epoch.number_with_fraction(compact_block_header.number());
     let actual_epoch = compact_block_header.epoch();
-    let expected_compact_target = epoch.compact_target();
+    let expected_compact_target = shared.consensus().block_compact_target(
+        compact_block_header.number(),
+        compact_block_header.timestamp(),
+        epoch.compact_target(),
+    );
     let actual_compact_target = compact_block_header.compact_target();
     if actual_epoch != expected_epoch || actual_compact_target != expected_compact_target {
         shared

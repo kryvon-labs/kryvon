@@ -25,6 +25,9 @@ pub enum BlockAssemblerError {
     /// BlockAssembler calculate overflow
     #[error("Overflow")]
     Overflow,
+    /// Local time is too far behind the minimum admissible timestamp.
+    #[error("Template minimum timestamp {min} exceeds the future limit {max}")]
+    TimestampTooNew { min: u64, max: u64 },
 }
 
 impl_error_conversion_with_kind!(

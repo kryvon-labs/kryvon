@@ -107,7 +107,7 @@ impl CandidateUncles {
 
     /// Get uncles from snapshot and current states.
     // A block B1 is considered to be the uncle of another block B2 if all of the following conditions are met:
-    // (1) they are in the same epoch, sharing the same difficulty;
+    // (1) they are in the same epoch and the uncle has the target required at its height;
     // (2) height(B2) > height(B1);
     // (3) B1's parent is either B2's ancestor or embedded in B2 or its ancestors as an uncle;
     // and (4) B2 is the first block in its chain to refer to B1.
@@ -128,9 +128,12 @@ impl CandidateUncles {
             }
             let parent_hash = uncle.header().parent_hash();
             // we should keep candidate util next epoch
-            if uncle.compact_target() != current_epoch_ext.compact_target()
-                || uncle.epoch().number() != epoch_number
-            {
+            let expected = snapshot.consensus().block_compact_target(
+                uncle.number(),
+                uncle.header().timestamp(),
+                current_epoch_ext.compact_target(),
+            );
+            if uncle.compact_target() != expected || uncle.epoch().number() != epoch_number {
                 removed.push(uncle.clone());
             } else if !snapshot.is_main_chain(&uncle.hash())
                 && !snapshot.is_uncle(&uncle.hash())

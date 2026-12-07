@@ -23,6 +23,18 @@ pub struct HeaderFields {
     pub parent_hash: Byte32,
 }
 
+impl From<HeaderView> for HeaderFields {
+    fn from(header: HeaderView) -> Self {
+        Self {
+            hash: header.hash(),
+            number: header.number(),
+            epoch: header.epoch(),
+            timestamp: header.timestamp(),
+            parent_hash: header.parent_hash(),
+        }
+    }
+}
+
 /// Trait for header fields storage
 pub trait HeaderFieldsProvider {
     /// Get the header fields of the given block hash

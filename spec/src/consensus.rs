@@ -24,10 +24,12 @@ use kryvon_types::{
 use std::cmp;
 use std::sync::Arc;
 
+mod asert;
 mod builder;
 mod rpc;
 
 mod constants;
+pub use asert::{Asert, AsertParams};
 pub use constants::*;
 
 /// The struct represent KRYVON two-step-transaction-confirmation params
@@ -153,6 +155,8 @@ pub struct Consensus {
     pub genesis_epoch_ext: EpochExt,
     /// Keep difficulty be permanent if the pow is dummy
     pub permanent_difficulty_in_dummy: bool,
+    /// Optional height-based activation of per-block difficulty.
+    pub asert: Option<Asert>,
 }
 
 // genesis difficulty should not be zero

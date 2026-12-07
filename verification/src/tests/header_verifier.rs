@@ -2,7 +2,7 @@ use crate::header_verifier::{
     EpochVerifier, HeaderVerifier, NumberVerifier, PowVerifier, TimestampVerifier,
 };
 use crate::{ALLOWED_FUTURE_BLOCKTIME, EpochError, NumberError, PowError, TimestampError};
-use kryvon_chain_spec::consensus::Consensus;
+use kryvon_chain_spec::consensus::{Asert, AsertParams, Consensus};
 use kryvon_error::assert_error_eq;
 use kryvon_pow::PowEngine;
 use kryvon_systemtime::unix_time_as_millis;
@@ -16,6 +16,86 @@ use kryvon_verification_traits::Verifier;
 use super::BuilderBaseOnBlockNumber;
 
 const MOCK_TIMESTAMP: u64 = 100_000;
+
+#[test]
+fn asert_fork_target_and_timestamp_boundaries() {
+    let mut timestamps = vec![10_000; 89];
+    timestamps.extend([20_000; 11]);
+    let context = MockMedianTime::new(timestamps);
+    let mut consensus = Consensus::default();
+    let legacy_target = consensus.genesis_block().compact_target();
+    let asert = Asert::new(
+        AsertParams {
+            anchor_height: 100,
+            anchor_timestamp: MOCK_TIMESTAMP,
+            anchor_difficulty: 5_000_000_000_000,
+            half_life: 1_800,
+        },
+        legacy_target,
+    )
+    .unwrap();
+    let verify = |number, timestamp, target| {
+        let header = HeaderBuilder::new_with_number(number)
+            .parent_hash(context.get_block_hash(number - 1))
+            .epoch(EpochNumberWithFraction::new(number - 1, 1, 1000))
+            .timestamp(timestamp)
+            .compact_target(target)
+            .build();
+        header
+    };
+    let header = |timestamp| verify(100, timestamp, asert.compact_target(100, timestamp));
+    consensus.asert = Some(asert.clone());
+    let verifier = HeaderVerifier::new(&context, &consensus);
+    assert!(
+        verifier
+            .verify_at(&verify(99, 20_000, legacy_target), MOCK_TIMESTAMP)
+            .is_ok()
+    );
+    assert_error_eq!(
+        verifier
+            .verify_at(&verify(99, 115_001, legacy_target), MOCK_TIMESTAMP)
+            .unwrap_err(),
+        TimestampError::BlockTimeTooNew {
+            max: 115_000,
+            actual: 115_001
+        }
+    );
+    assert_error_eq!(
+        verifier
+            .verify_at(&header(20_000), MOCK_TIMESTAMP)
+            .unwrap_err(),
+        TimestampError::BlockTimeTooOld {
+            min: 20_000,
+            actual: 20_000
+        }
+    );
+    assert!(verifier.verify_at(&header(20_001), MOCK_TIMESTAMP).is_ok());
+    assert!(verifier.verify_at(&header(220_000), MOCK_TIMESTAMP).is_ok());
+    assert_error_eq!(
+        verifier
+            .verify_at(&header(220_001), MOCK_TIMESTAMP)
+            .unwrap_err(),
+        TimestampError::BlockTimeTooNew {
+            max: 220_000,
+            actual: 220_001
+        }
+    );
+    assert!(
+        verifier
+            .verify_at(&header(220_001), MOCK_TIMESTAMP + 1)
+            .is_ok()
+    );
+    let expected = asert.compact_target(100, MOCK_TIMESTAMP);
+    assert_error_eq!(
+        verifier
+            .verify_at(&verify(100, MOCK_TIMESTAMP, expected + 1), MOCK_TIMESTAMP)
+            .unwrap_err(),
+        EpochError::TargetMismatch {
+            expected,
+            actual: expected + 1
+        }
+    );
+}
 
 fn mock_median_time_context() -> MockMedianTime {
     MockMedianTime::new(vec![MOCK_TIMESTAMP; 100])

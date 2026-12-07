@@ -130,6 +130,18 @@ impl Launcher {
             if stored_hash == self.args.chain_spec_hash {
                 // stored == configured
                 // do nothing
+            } else if let Some((legacy_hash, activation)) = &self.args.mainnet_asert_upgrade
+                && &stored_hash == legacy_hash
+            {
+                let tip = shared.snapshot().tip_number();
+                if tip >= *activation {
+                    eprintln!(
+                        "Mainnet spec upgrade requires a tip below {activation}. Stored tip is {tip}."
+                    );
+                    return Err(ExitCode::Config);
+                }
+                self.write_chain_spec_hash(store)?;
+                eprintln!("Updated the stored mainnet spec for ASERT at height {activation}");
             } else if self.args.overwrite_chain_spec {
                 // stored != configured with --overwrite-spec
                 self.write_chain_spec_hash(store)?;

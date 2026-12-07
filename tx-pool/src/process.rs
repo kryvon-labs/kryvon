@@ -71,7 +71,7 @@ impl TxStatus {
 impl TxPoolService {
     pub(crate) async fn get_block_template(&self) -> Result<BlockTemplate, AnyError> {
         if let Some(ref block_assembler) = self.block_assembler {
-            Ok(block_assembler.get_current().await)
+            Ok(block_assembler.get_current().await?)
         } else {
             Err(InternalErrorKind::Config
                 .other("BlockAssembler disabled")

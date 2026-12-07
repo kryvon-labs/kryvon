@@ -73,6 +73,9 @@ pub fn run_app(version: Version) -> Result<(), ExitCode> {
             cli::CMD_LIST_HASHES => {
                 return subcommand::list_hashes(Setup::root_dir_from_matches(matches)?, matches);
             }
+            cli::CMD_MIGRATE if matches.get_flag(cli::ARG_MAINNET_CONFIG) => {
+                return subcommand::update_mainnet_config(Setup::root_dir_from_matches(matches)?);
+            }
             _ => {}
         }
     }
@@ -166,6 +169,9 @@ fn run_app_inner(
     };
 
     if matches!(cmd, cli::CMD_RUN) {
+        if ret.is_err() {
+            kryvon_stop_handler::broadcast_exit_signals();
+        }
         handle.drop_guard();
 
         tokio::task::block_in_place(|| {

@@ -15,6 +15,7 @@ use http_body_util::Full;
 use hyper::{Method, Request, header::HeaderValue};
 use hyper_util::client::legacy::{Client, connect::HttpConnector};
 use kryvon_app_config::BlockAssemblerConfig;
+use kryvon_chain_spec::consensus::Asert;
 use kryvon_error::{AnyError, InternalErrorKind};
 use kryvon_jsonrpc_types::{
     BlockTemplate as JsonBlockTemplate, CellbaseTemplate, TransactionTemplate, UncleTemplate,
@@ -96,6 +97,16 @@ pub(crate) struct CurrentTemplate {
     pub(crate) size: TemplateSize,
     pub(crate) snapshot: Arc<Snapshot>,
     pub(crate) epoch: EpochExt,
+    asert_min_time: Option<u64>,
+}
+
+impl CurrentTemplate {
+    fn asert_min_time(snapshot: &Snapshot, height: BlockNumber) -> Option<u64> {
+        snapshot
+            .consensus()
+            .asert_at(height)
+            .map(|_| Asert::median_time(snapshot, &snapshot.tip_hash()).saturating_add(1))
+    }
 }
 
 /// Block generator
@@ -156,6 +167,7 @@ impl BlockAssembler {
             total: basic_block_size,
         };
         let current = CurrentTemplate {
+            asert_min_time: CurrentTemplate::asert_min_time(&snapshot, template.number),
             template,
             size,
             snapshot,
@@ -308,6 +320,7 @@ impl BlockAssembler {
         };
 
         let new_blank = CurrentTemplate {
+            asert_min_time: CurrentTemplate::asert_min_time(&snapshot, template.number),
             template,
             size,
             snapshot,
@@ -464,9 +477,33 @@ impl BlockAssembler {
         Ok(())
     }
 
-    pub(crate) async fn get_current(&self) -> JsonBlockTemplate {
-        let current = self.current.lock().await;
-        (&current.template).into()
+    pub(crate) async fn get_current(&self) -> Result<JsonBlockTemplate, BlockAssemblerError> {
+        let mut current = self.current.lock().await;
+        self.refresh_asert(&mut current)?;
+        Ok((&current.template).into())
+    }
+
+    fn refresh_asert(&self, current: &mut CurrentTemplate) -> Result<(), BlockAssemblerError> {
+        if let Some(min) = current.asert_min_time {
+            let now = unix_time_as_millis();
+            let max = now.saturating_add(Asert::ALLOWED_FUTURE_BLOCKTIME);
+            if min > max {
+                return Err(BlockAssemblerError::TimestampTooNew { min, max });
+            }
+            let template = &mut current.template;
+            let timestamp = min.max(now - now % 1_000);
+            let target = current.snapshot.consensus().block_compact_target(
+                template.number,
+                timestamp,
+                current.epoch.compact_target(),
+            );
+            if template.current_time != timestamp || template.compact_target != target {
+                template.current_time = timestamp;
+                template.compact_target = target;
+                template.work_id = self.work_id.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        Ok(())
     }
 
     pub(crate) async fn prepare_uncles(
@@ -556,11 +593,26 @@ impl BlockAssembler {
         (checked_entries, checked_failed_txs)
     }
 
-    pub(crate) async fn notify(&self) {
+    pub(crate) async fn notify(&self, pool_updated: bool, last_work_id: &mut Option<u64>) {
         if !self.need_to_notify() {
             return;
         }
-        let template = self.get_current().await;
+        let template: JsonBlockTemplate = {
+            let mut current = self.current.lock().await;
+            if !pool_updated && current.asert_min_time.is_none() {
+                return;
+            }
+            if let Err(err) = self.refresh_asert(&mut current) {
+                debug!("block assembler could not refresh notification template: {err}");
+                return;
+            }
+            let work_id = current.template.work_id;
+            if !pool_updated && *last_work_id == Some(work_id) {
+                return;
+            }
+            *last_work_id = Some(work_id);
+            (&current.template).into()
+        };
         if let Ok(template_json) = serde_json::to_string(&template) {
             let notify_timeout = Duration::from_millis(self.config.notify_timeout_millis);
             for url in &self.config.notify {
@@ -611,7 +663,10 @@ impl BlockAssembler {
                     // (which includes other applications running on the system).
                     match timeout(
                         notify_timeout,
-                        Command::new(&script).arg(template_json).status(),
+                        Command::new(&script)
+                            .kill_on_drop(true)
+                            .arg(template_json)
+                            .status(),
                     )
                     .await
                     {

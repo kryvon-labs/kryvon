@@ -77,6 +77,8 @@ pub struct RunArgs {
     pub overwrite_chain_spec: bool,
     /// Hash of serialized configured chain spec
     pub chain_spec_hash: Byte32,
+    /// Legacy spec hash and activation height for the official mainnet upgrade.
+    pub mainnet_asert_upgrade: Option<(Byte32, u64)>,
     /// Whether start indexer, default false
     pub indexer: bool,
     /// Whether start rich-indexer, default false

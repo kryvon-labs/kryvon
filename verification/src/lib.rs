@@ -21,7 +21,7 @@ pub use crate::error::{
     PowError, TimestampError, TransactionError, UnclesError, UnknownParentError,
 };
 pub use crate::genesis_verifier::GenesisVerifier;
-pub use crate::header_verifier::HeaderVerifier;
+pub use crate::header_verifier::{HeaderVerifier, TimestampVerifier};
 pub use crate::transaction_verifier::{
     CapacityVerifier, ContextualTransactionVerifier, NonContextualTransactionVerifier,
     ScriptVerifier, Since, SinceMetric, TimeRelativeTransactionVerifier,

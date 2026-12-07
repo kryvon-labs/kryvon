@@ -41,6 +41,32 @@ bash "$repo/install.sh" v0.211.0
 test "$(grep -c '^case ' "$HOME/.bashrc")" -eq 1
 test "$(grep -c '^case ' "$HOME/.profile")" -eq 1
 test "$(cat "$HOME/.kryvon/kryvon.toml")" = "$config"
+
+file_node="$scratch/file-node"
+"$installed" -C "$file_node" init --chain mainnet
+mkdir -p "$file_node/specs" "$file_node/data"
+sed 's/bundled = "specs\/mainnet.toml"/file = "specs\/mainnet.toml"/' "$file_node/kryvon.toml" > "$scratch/file-config.toml"
+cp "$scratch/file-config.toml" "$file_node/kryvon.toml"
+awk '/^\[params\.asert\]$/ { exit } { print }' "$repo/resource/specs/mainnet.toml" > "$scratch/legacy-mainnet.toml"
+printf '\n# Local spec comment\n' >> "$scratch/legacy-mainnet.toml"
+cp "$scratch/legacy-mainnet.toml" "$file_node/specs/mainnet.toml"
+printf 'existing node data\n' > "$file_node/data/sentinel"
+KRYVON_HOME="$file_node" bash "$repo/install.sh" v0.211.0
+cmp "$scratch/file-config.toml" "$file_node/kryvon.toml"
+test "$(cat "$file_node/data/sentinel")" = 'existing node data'
+grep -Fqx '# Local spec comment' "$file_node/specs/mainnet.toml"
+test "$(grep -c '^\[params\.asert\]$' "$file_node/specs/mainnet.toml")" -eq 1
+test "$("$installed" -C "$file_node" list-hashes | sed -n 's/^spec_hash = //p')" = \
+  "$("$installed" -C "$HOME/.kryvon" list-hashes | sed -n 's/^spec_hash = //p')"
+cp "$file_node/specs/mainnet.toml" "$scratch/updated-spec.toml"
+"$installed" -C "$file_node" migrate --mainnet-config
+cmp "$scratch/updated-spec.toml" "$file_node/specs/mainnet.toml"
+
+sed 's/^genesis_epoch_length = 240$/genesis_epoch_length = 241/' "$scratch/legacy-mainnet.toml" > "$scratch/custom-spec.toml"
+cp "$scratch/custom-spec.toml" "$file_node/specs/mainnet.toml"
+"$installed" -C "$file_node" migrate --mainnet-config
+cmp "$scratch/custom-spec.toml" "$file_node/specs/mainnet.toml"
+
 version=$("$installed" --version)
 printf '%064d\n' 0 > "$TEST_ASSETS/$TEST_ASSET.sha256"
 if bash "$repo/install.sh" v0.211.0; then

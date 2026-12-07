@@ -118,6 +118,13 @@ impl<'a, 'b, CS: ChainStore> UncleProvider for UncleVerifierContext<'a, 'b, CS> 
         false
     }
 
+    fn uncle_ancestor(&self, hash: &Byte32) -> Option<HeaderView> {
+        let store = &self.context.store;
+        store
+            .get_block_header(hash)
+            .or_else(|| store.get_uncle_header(hash))
+    }
+
     fn epoch(&self) -> &EpochExt {
         self.epoch
     }
@@ -441,7 +448,12 @@ impl<'a> EpochVerifier<'a> {
         EpochVerifier { epoch, block }
     }
 
+    #[cfg(test)]
     pub fn verify(&self) -> Result<(), Error> {
+        self.verify_with_target(self.epoch.compact_target())
+    }
+
+    fn verify_with_target(&self, expected: u32) -> Result<(), Error> {
         let header = self.block.header();
         let actual_epoch_with_fraction = header.epoch();
         let block_number = header.number();
@@ -454,9 +466,9 @@ impl<'a> EpochVerifier<'a> {
             .into());
         }
         let actual_compact_target = header.compact_target();
-        if self.epoch.compact_target() != actual_compact_target {
+        if expected != actual_compact_target {
             return Err(EpochError::TargetMismatch {
-                expected: self.epoch.compact_target(),
+                expected,
                 actual: actual_compact_target,
             }
             .into());
@@ -590,7 +602,12 @@ impl<'a, CS: ChainStore + 'static, MS: MMRStore<HeaderDigest>> ContextualBlockVe
         };
 
         if !self.switch.disable_epoch() {
-            EpochVerifier::new(&epoch_ext, block).verify()?;
+            let expected = self.context.consensus.block_compact_target(
+                block.number(),
+                header.timestamp(),
+                epoch_ext.compact_target(),
+            );
+            EpochVerifier::new(&epoch_ext, block).verify_with_target(expected)?;
         }
 
         if !self.switch.disable_uncles() {
